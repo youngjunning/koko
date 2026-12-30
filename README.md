@@ -7,7 +7,7 @@
 需要 Node.js 22 或更新版本。
 
 ```sh
-npm install --global github:youngjunning/koko
+npm install --global https://codeload.github.com/youngjunning/koko/tar.gz/refs/tags/v0.1.0
 koko --version
 ```
 

@@ -1,12 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import phone from '../../packages/agent-phone/dist/index.js';
-import wuying from '../../packages/aliyun-cloud-phone/dist/index.js';
 
-test('an application can compose the independently installed phone packages', async () => {
+test('the phone agent can use an existing Wuying session', async () => {
   const taps = [];
   const success = async () => ({ success: true });
-  const device = wuying.createWyaDeviceProvider({
+  const runtime = phone.createAliyunCloudPhoneRuntime({
     deviceSize: { width: 720, height: 1280 },
     screenshotFormat: 'png',
     mobile: {
@@ -18,7 +17,6 @@ test('an application can compose the independently installed phone packages', as
     },
   });
 
-  const runtime = phone.createVisualPhoneRuntime({ provider: device });
   assert.deepEqual(await runtime.observe(), {
     dataUrl: 'data:image/png;base64,ZnJhbWU=',
     mimeType: 'image/png',

@@ -36,3 +36,5 @@ try {
 ASCII 文本可直接输入；中文等 Unicode 文本需要设备预装并启用 ADBKeyboard，同时设置 `unicodeInput: true`。Provider 不会静默安装输入法或改变设备系统设置。
 
 已有无影云手机 session 的兼容接入可用 `createWyaDeviceProvider(session)`；`createWyaPhoneProvider(session)` 的 0.1 调用方式仍保留，但已标记为过渡兼容。
+
+已有设备租约的宿主可以使用 `createWyaOpenApiHandle(client, instanceId)`，或向 `EcpCloudPhoneSession` 注入自己的命令和截图传输。后者提供命令执行结果轮询、屏幕尺寸、UI 层级及输入，并支持宿主注入输入法和录屏文件策略。应用继续负责鉴权和设备释放。

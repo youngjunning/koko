@@ -121,7 +121,7 @@ pnpm test
 | [`@joyally/agent-browser`](packages/agent-browser) | Node.js 浏览器 Agent、浏览器适配器和 `koko-browser` 命令。 |
 | [`@joyally/agent-browser-extension`](packages/agent-browser-extension) | Chrome MV3 Agent、页面消息和 DOM 操作。 |
 
-各包独立安装和发版。只需要领取和控制无影实例时，应用安装 `@joyally/aliyun-cloud-phone`。需要交给手机 Agent 时，应用还可以安装 `@joyally/agent-phone`，并将领取到的设备对象传给 `createVisualPhoneRuntime({ provider: lease.device })`。应用负责释放租约，仓库级测试验证两个包的组合。
+各包分别发版。只需要领取和控制无影实例时，应用安装 `@joyally/aliyun-cloud-phone`。`@joyally/agent-phone` 单向依赖无影包，支持通过 `createAliyunCloudPhoneRuntime(session)` 接收已有无影会话。它也支持通过 `createVisualPhoneRuntime({ provider })` 接入其他设备。应用负责释放租约，仓库级测试验证两个包的组合。
 
 提交影响可发布包的改动时运行 `pnpm changeset`。由维护者运行 `pnpm changeset:version` 更新版本、更新日志和锁文件。待发布版本通过测试和打包检查后，由获授权的维护者运行 `pnpm changeset:publish`。
 

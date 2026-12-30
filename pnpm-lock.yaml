@@ -16,25 +16,6 @@ importers:
         specifier: 3.0.3
         version: 3.0.3
 
-  packages/aliyun-cloud-phone:
-    dependencies:
-      '@alicloud/credentials':
-        specifier: 2.4.4
-        version: 2.4.4
-      '@alicloud/eds-aic20230930':
-        specifier: 4.33.0
-        version: 4.33.0
-      '@alicloud/openapi-core':
-        specifier: 1.0.8
-        version: 1.0.8
-    devDependencies:
-      '@types/node':
-        specifier: 20.19.43
-        version: 20.19.43
-      typescript:
-        specifier: 5.9.3
-        version: 5.9.3
-
   packages/agent-browser:
     dependencies:
       '@mastra/agent-browser':
@@ -77,6 +58,32 @@ importers:
         version: 5.9.3
 
   packages/agent-phone:
+    dependencies:
+      '@joyally/aliyun-cloud-phone':
+        specifier: workspace:^
+        version: link:../aliyun-cloud-phone
+      zod:
+        specifier: 4.4.3
+        version: 4.4.3
+    devDependencies:
+      '@types/node':
+        specifier: 20.19.43
+        version: 20.19.43
+      typescript:
+        specifier: 5.9.3
+        version: 5.9.3
+
+  packages/aliyun-cloud-phone:
+    dependencies:
+      '@alicloud/credentials':
+        specifier: 2.4.4
+        version: 2.4.4
+      '@alicloud/eds-aic20230930':
+        specifier: 4.33.0
+        version: 4.33.0
+      '@alicloud/openapi-core':
+        specifier: 1.0.8
+        version: 1.0.8
     devDependencies:
       '@types/node':
         specifier: 20.19.43

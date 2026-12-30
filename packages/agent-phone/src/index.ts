@@ -5,6 +5,8 @@ export type { PhoneAgentToolCall, PhoneAgentMessage, PhoneAgentCompletion,
 export { createVisualPhoneRuntime } from './visual-phone-runtime';
 export type { PhoneScreenSize, VisualPhoneScreenshot, VisualPhoneProviderContext,
   VisualPhoneDeviceProvider, VisualPhoneOperation, VisualPhoneRuntimeOptions } from './visual-phone-runtime';
+export { createAliyunCloudPhoneRuntime } from './aliyun-cloud-phone-runtime';
+export { CloudPhoneNavigationProgress } from './navigation-progress';
 
 const manifest = require('../package.json') as { name: string; version: string };
 

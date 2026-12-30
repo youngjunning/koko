@@ -6,13 +6,11 @@ import Client, {
   DescribeTasksRequest,
   RunSyncCommandRequest,
 } from '@alicloud/eds-aic20230930';
+import { quoteShellArg as shellArg } from './shell';
 import type { WyaPhoneHandle } from './wya-phone-provider';
 
 type Pause = (ms: number) => Promise<void>;
 
-function shellArg(value: string): string {
-  return `'${value.replace(/'/g, `'\\''`)}'`;
-}
 
 function safeCode(error: unknown): string {
   if (!error || typeof error !== 'object' || !('code' in error)) return 'TransportError';

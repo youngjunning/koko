@@ -6,3 +6,7 @@ node_modules/
 *.key
 *.pem
 worker-token
+
+# Local server credentials
+.koko/
+koko-config.json

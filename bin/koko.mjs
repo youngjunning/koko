@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 
 import { readFileSync } from 'node:fs';
+import { demo, initialize } from '../src/server/setup.mjs';
+import { startServer } from '../src/server/index.mjs';
 import { startWorker } from '../src/worker.mjs';
 
 function configuration(env) {
@@ -34,11 +36,15 @@ function configuration(env) {
   return { server, workerId, credential, adbPath: env.KOKO_ADB_PATH?.trim() };
 }
 
-function main() {
+async function main() {
   const { version } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
   const args = process.argv.slice(2);
+  const command = ['worker', 'server', 'demo', 'init'].includes(args[0]) ? args.shift() : 'worker';
   if (args.length === 1 && ['--help', '-h'].includes(args[0])) {
-    console.log('Usage: koko [--help | --version]\n' +
+    console.log('Usage: koko [worker | server | demo | init] [--help | --version]\n' +
+      'Run koko demo for a temporary local preview or koko init to create .koko/ credentials.\n' +
+      'Server: set KOKO_CONFIG_FILE, KOKO_TLS_CERT and KOKO_TLS_KEY. Optional KOKO_HOST and KOKO_PORT.\n' +
+      'Worker:\n' +
       'Set KOKO_SERVER to your full WSS endpoint and KOKO_WORKER_ID to your workstation ID.\n' +
       'Set KOKO_TOKEN_FILE or KOKO_WORKSTATION_TOKEN to supply the Worker credential.\n' +
       'Optionally set KOKO_ADB_PATH to count connected Android devices.');
@@ -50,7 +56,15 @@ function main() {
   }
   if (args.length) throw new Error('Unknown arguments. Run koko --help.');
 
-  const stop = startWorker({ ...configuration(process.env), version }, {
+  if (command === 'init') {
+    initialize('.koko');
+    console.log('Created .koko/koko-config.json and .koko/worker-token. Keep both private.');
+    return;
+  }
+  let stop;
+  if (command === 'server') stop = startServer(process.env);
+  else if (command === 'demo') stop = await demo();
+  else stop = startWorker({ ...configuration(process.env), version }, {
     info: message => console.info(message),
     fail: message => {
       console.error(message);
@@ -62,7 +76,7 @@ function main() {
 }
 
 try {
-  main();
+  await main();
 } catch (error) {
   console.error(error.message);
   process.exitCode = 78;

@@ -1,7 +1,7 @@
 {
   "name": "@joyally/koko",
   "version": "0.1.0",
-  "description": "Headless workstation worker for a user-configured WSS endpoint",
+  "description": "Self-hosted workstation server, status page and WSS worker CLI",
   "license": "MIT",
   "type": "module",
   "repository": {
@@ -13,14 +13,16 @@
   },
   "files": [
     "bin/koko.mjs",
-    "src/worker.mjs"
+    "src/worker.mjs",
+    "src/server/"
   ],
   "engines": {
     "node": ">=22"
   },
   "scripts": {
-    "build": "node --check bin/koko.mjs && node --check src/worker.mjs",
-    "test": "node --test test/*.test.mjs"
+    "build": "node --check bin/koko.mjs && node --check src/worker.mjs && node --check src/server/index.mjs && node --check src/server/status.mjs && node --check src/server/setup.mjs",
+    "test": "node --test test/*.test.mjs",
+    "start": "node bin/koko.mjs demo"
   },
   "dependencies": {
     "ws": "8.23.4"

@@ -1,43 +1,111 @@
 # 小可工位
 
-小可工位的常驻 Worker。它通过 WSS 连接由部署方配置的兼容服务，建立连接后注册工位、发送心跳，并在断线时重连。
+用自己的电脑和手机搭建一套工位，供团队做体验走查和真机测试。工位上的 Worker 主动连接你部署的服务，浏览器打开状态页就能看到哪些工位在线、各自连接了多少台 Android 设备。
 
-## 安装
+## 先在本机跑起来
 
-需要 Node.js 22 或更新版本。
-
-```sh
-npm install --global https://codeload.github.com/youngjunning/koko/tar.gz/refs/tags/v0.1.0
-koko --version
-```
-
-## 运行
-
-将示例地址和工位 ID 替换为部署方提供的值，将 Worker 凭证存入仅运行账户可读的文件。
+需要 Node.js 22 或更新版本、npm 和支持 `req -addext` 的 OpenSSL。首次体验无需手机、账号或已有服务。
 
 ```sh
-export KOKO_SERVER='wss://example.com/worker'
-export KOKO_WORKER_ID='example-worker'
-export KOKO_TOKEN_FILE="$HOME/.config/koko/worker-token"
-koko
+git clone https://github.com/youngjunning/koko.git
+cd koko
+npm ci
+npm start
 ```
 
-`KOKO_SERVER` 接受完整的 WSS 地址。`KOKO_TOKEN_FILE` 从本地文件读取凭证，也可由部署环境注入 `KOKO_WORKSTATION_TOKEN`。在 Ubuntu 上可由 systemd 注入配置并管理进程。
+等终端显示「本机工位已上线」，打开它给出的本机地址。列表里应有一条在线的 `local` 工位，最近心跳每 15 秒更新。按 Ctrl+C 退出。
+
+这会启动真实的 Server 和 Worker，使用临时证书和凭证通过 WSS 通信。演示只监听 127.0.0.1，另开一个仅本机可见的免登录 HTTP 预览页。本机其他用户也可能看到这台电脑的 CPU 和内存使用率。演示不读取部署配置，也不探测设备，连接数为 0。正常退出时清理临时文件。
+
+## 系统关系
+
+```mermaid
+flowchart LR
+  people[测试人员] -->|查看状态| console[工位控制台]
+  console -->|查询状态| server[工位服务]
+  server -->|工位状态| console
+  console -.->|领用与接管| server
+  worker[工位执行器 Worker] -->|WSS 注册与心跳| server
+  worker -->|ADB 统计 Android 连接数| pool[设备池]
+  agent[业务系统或 Agent] -.->|提交任务| server
+  server -.->|独占分配与授权| worker
+  worker -.->|操作与核验| pool
+  pool -.->|操作结果| worker
+  worker -.->|回传证据| server
+  server -.->|结果与释放回执| agent
+  server -.->|回看结果| console
+```
+
+实线是可以在当前源码中运行的部分，虚线是计划中的任务流程。目标是让人或 Agent 按任务领用设备、执行操作、核对结果，再释放给下一项任务。设备池规划覆盖 Android 真机、Android 虚拟机和 iOS 真机。当前提供单进程服务、只读状态页和 Worker，尚不支持设备领用、远程控制、回放或 iOS 接入。
+
+## 部署自己的工位
+
+以下命令使用当前仓库的源码。旧版 `v0.1.0` 只含 Worker。也可在源码目录运行 `npm install --global .`，将下文的 `node bin/koko.mjs` 换成 `koko`。
+
+### 1. 初始化服务端
+
+在服务所在机器执行一次。请使用独立的运行账户并把凭证保存在私有目录，勿提交到 Git。
+
+```sh
+node bin/koko.mjs init
+```
+
+生成的 `.koko/koko-config.json` 包含只读密码 `viewerToken` 和按工位 ID 分配的 `workers` 凭证。`.koko/worker-token` 仅包含 `local` 工位的凭证。已有 `.koko` 目录时命令会停止，避免覆盖配置。
+
+### 2. 启动工位服务
+
+使用客户端信任的 TLS 证书及私钥。下面是同机部署示例，替换证书路径并确保访问地址在证书的有效范围内。
+
+```sh
+export KOKO_CONFIG_FILE="$PWD/.koko/koko-config.json"
+export KOKO_TLS_CERT=/path/to/fullchain.pem
+export KOKO_TLS_KEY=/path/to/private-key.pem
+node bin/koko.mjs server
+```
+
+在本机测试时，可先用以下命令生成仅供回环地址使用的临时证书，再将上面的证书路径分别设为 `.koko/cert.pem` 和 `.koko/key.pem`。
+
+```sh
+openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=localhost \
+  -addext subjectAltName=IP:127.0.0.1 -keyout .koko/key.pem -out .koko/cert.pem
+```
+
+默认监听 `127.0.0.1:8443`。跨机器使用时，设置 `KOKO_HOST` 为服务机的受控网络地址，按需设置 `KOKO_PORT`。使用证书对应的域名访问，并限制端口的访问来源。凭证配置仅在进程启动时读取。
+
+### 3. 接入 Worker
+
+在另一终端启动。使用上面的本机临时证书时，先执行 `export NODE_EXTRA_CA_CERTS="$PWD/.koko/cert.pem"`。异机部署时，只向每台工位分发自己的凭证文件，将下面的地址改成你的服务地址。使用私有 CA 时可用 `NODE_EXTRA_CA_CERTS` 指定 CA 证书文件。
+
+```sh
+export KOKO_SERVER='wss://127.0.0.1:8443/worker'
+export KOKO_WORKER_ID=local
+export KOKO_TOKEN_FILE="$PWD/.koko/worker-token"
+# 可选，启动前取消下一行的注释以统计 Android 设备
+# export KOKO_ADB_PATH="$(command -v adb)"
+node bin/koko.mjs worker
+```
+
+不带参数的 `koko` 仍启动 Worker。已有兼容服务的用户可自行指定完整 WSS 地址。支持用 `KOKO_WORKSTATION_TOKEN` 注入凭证，文件优先。在 Ubuntu 上可用 systemd 分别管理服务和 Worker。
+
+增加工位时，在配置的 `workers` 对象中添加一对工位 ID 和随机凭证，重启服务并配置对应 Worker。ID 限 1 至 80 个英文字母、数字、点、下划线或短横线。可以用 `openssl rand -hex 32` 生成独立凭证。每个 ID 只运行一个 Worker，重复注册会替换旧连接。
+
+### 4. 查看状态
+
+浏览器打开 `https://127.0.0.1:8443/`，用户名为 `viewer`，密码取自服务配置中的 `viewerToken`。也可以查询只读 API，按提示输入密码。使用本机临时证书时，给 curl 加上 `--cacert .koko/cert.pem`。
+
+```sh
+curl --user viewer https://127.0.0.1:8443/api/workers
+```
+
+- Worker 使用专属 Bearer 凭证连接 `/worker`，注册后发送心跳。服务收到第一条有效心跳后将状态从 `registered` 更新为 `online`。
+- 断开连接或 45 秒未收到心跳时工位转为 `offline`，清除指标，保留最近心跳的服务端接收时间。状态存放在内存中，重启后由 Worker 自动重连恢复。凭证被拒绝后需修正配置并重新启动 Worker。
+- 连接数仅统计 `adb devices` 中处于 `device` 状态的条目，不发送设备序列号。未配置 ADB、超时或执行失败时均上报 0。可调度容量目前固定为 0。
 
 ## 开发
 
 ```sh
-npm ci
 npm run build
 npm test
 ```
 
-测试使用本地 WSS 服务和临时凭证，需要带 OpenSSL 的开发环境。
-
-### 开发版的 Android 连接计数
-
-在当前源码目录运行 `npm ci`。设置上文的连接变量，再通过 `KOKO_ADB_PATH` 指定本机 Android SDK Platform Tools 中 `adb` 的路径，然后运行 `node bin/koko.mjs`。
-
-Worker 每次心跳采集 `adb devices`，只统计处于 `device` 状态的条目。心跳只上报数量。未配置、探测超时或执行失败时上报 0，WSS 连接继续运行。Worker 的可调度容量仍为 0。
-
-许可证为 [MIT](LICENSE)。
+[MIT 许可证](LICENSE)

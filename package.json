@@ -1,0 +1,32 @@
+{
+  "name": "@joyally/koko",
+  "version": "0.1.0",
+  "description": "Headless workstation worker for a user-configured WSS endpoint",
+  "license": "MIT",
+  "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/youngjunning/koko.git"
+  },
+  "bin": {
+    "koko": "./bin/koko.mjs"
+  },
+  "files": [
+    "bin/koko.mjs",
+    "src/worker.mjs"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "node --check bin/koko.mjs && node --check src/worker.mjs",
+    "test": "node --test test/*.test.mjs"
+  },
+  "dependencies": {
+    "ws": "8.23.4"
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  }
+}

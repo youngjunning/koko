@@ -1,0 +1,8 @@
+node_modules/
+*.tgz
+.env
+.env.*
+.npmrc
+*.key
+*.pem
+worker-token

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import phone from '../../packages/agent-phone/dist/index.js';
-import wuying from '../../packages/agent-aliyun-cloud-phone/dist/index.js';
+import wuying from '../../packages/aliyun-cloud-phone/dist/index.js';
 
 test('an application can compose the independently installed phone packages', async () => {
   const taps = [];

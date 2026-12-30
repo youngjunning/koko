@@ -1,12 +1,11 @@
-# @joyally/agent-aliyun-cloud-phone
+# @joyally/aliyun-cloud-phone
 
 阿里云无影云手机 Provider。调用方提供云凭证和允许使用的设备范围。包内负责发现运行中的实例、排队领取、独占租约、自动续租、OpenAPI 会话、释放和故障隔离。
 
-可以独立安装本包，领取实例后直接使用 `lease.device` 的截图、点击和输入方法。应用也可以同时安装 `@joyally/agent-phone`，把领取到的设备对象交给它执行手机任务：
+领取实例后，通过 `lease.device` 读取画面或操作设备：
 
 ```ts
-import { createVisualPhoneRuntime } from '@joyally/agent-phone';
-import { createWyaPhoneProvider } from '@joyally/agent-aliyun-cloud-phone';
+import { createWyaPhoneProvider } from '@joyally/aliyun-cloud-phone';
 
 const wya = createWyaPhoneProvider({
   credential: {
@@ -14,16 +13,19 @@ const wya = createWyaPhoneProvider({
     accessKeySecret: process.env.ALIBABA_CLOUD_ACCESS_KEY_SECRET!,
     securityToken: process.env.ALIBABA_CLOUD_SECURITY_TOKEN,
   },
-  instanceIds: ['acp-allowed1', 'acp-allowed2'],
+  instanceIds: ['acp-example'],
 });
 
 const lease = await wya.acquire({ waitMs: 30_000 });
 try {
-  const phone = createVisualPhoneRuntime({ provider: lease.device });
-  await phone.observe();
-  await phone.execute({ action: 'tap', x: 500, y: 500 });
+  const screenshot = await lease.device.screenshot();
+  await lease.device.tap({ x: 100, y: 120 });
 } finally {
-  await lease.release();
+  try {
+    await lease.release();
+  } finally {
+    await wya.close();
+  }
 }
 ```
 

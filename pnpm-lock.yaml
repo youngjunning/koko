@@ -16,7 +16,7 @@ importers:
         specifier: 3.0.3
         version: 3.0.3
 
-  packages/agent-aliyun-cloud-phone:
+  packages/aliyun-cloud-phone:
     dependencies:
       '@alicloud/credentials':
         specifier: 2.4.4

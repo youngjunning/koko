@@ -4,13 +4,13 @@
 
 ## 先在本机跑起来
 
-需要 Node.js 22 或更新版本、npm 和支持 `req -addext` 的 OpenSSL。首次体验无需手机、账号或已有服务。
+需要 Node.js 22.13 或更新版本、pnpm 10.34.4 和支持 `req -addext` 的 OpenSSL。首次体验无需手机、账号或已有服务。
 
 ```sh
 git clone https://github.com/youngjunning/koko.git
 cd koko
-npm ci
-npm start
+pnpm install --frozen-lockfile
+pnpm start
 ```
 
 等终端显示「本机工位已上线」，打开它给出的本机地址。列表里应有一条在线的 `local` 工位，最近心跳每 15 秒更新。按 Ctrl+C 退出。
@@ -106,8 +106,23 @@ curl --user viewer https://127.0.0.1:8443/api/workers
 ## 开发
 
 ```sh
-npm run build
-npm test
+pnpm install --frozen-lockfile
+pnpm build
+pnpm test
 ```
+
+本仓使用 pnpm workspace 维护工位和独立 Agent 包。模型、设备 Provider 和应用宿主由调用方按各包的公开接口接入。
+
+| npm 包 | 用途 |
+| --- | --- |
+| `@joyally/koko` | 使用 `koko` 命令运行工位 Server、Worker 和本地示例。 |
+| [`@joyally/agent-phone`](packages/agent-phone) | 手机任务循环、设备 Provider 契约和视觉操作。 |
+| [`@joyally/agent-aliyun-cloud-phone`](packages/agent-aliyun-cloud-phone) | 阿里云无影云手机的会话、设备领取和释放。 |
+| [`@joyally/agent-browser`](packages/agent-browser) | Node.js 浏览器 Agent、浏览器适配器和 `koko-browser` 命令。 |
+| [`@joyally/agent-browser-extension`](packages/agent-browser-extension) | Chrome MV3 Agent、页面消息和 DOM 操作。 |
+
+各包独立安装和发版。应用可将无影云手机包返回的设备对象传给手机 Agent，并负责释放租约。仓库级测试会验证两包组合使用。
+
+提交影响可发布包的改动时运行 `pnpm changeset`。由维护者运行 `pnpm changeset:version` 更新版本、更新日志和锁文件。待发布版本通过测试和打包检查后，由获授权的维护者运行 `pnpm changeset:publish`。
 
 [MIT 许可证](LICENSE)

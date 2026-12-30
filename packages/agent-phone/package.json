@@ -1,0 +1,46 @@
+{
+  "name": "@joyally/agent-phone",
+  "version": "0.2.1",
+  "description": "Joyally Phone Agent and typed device-provider contract",
+  "license": "MIT",
+  "type": "commonjs",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./runtime": {
+      "types": "./dist/phone-agent-runtime.d.ts",
+      "default": "./dist/phone-agent-runtime.js"
+    }
+  },
+  "files": [
+    "dist",
+    "skills",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "scripts": {
+    "build": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\" && tsc -p tsconfig.json",
+    "test": "pnpm run build && node --test test/*.test.cjs",
+    "prepack": "pnpm run build"
+  },
+  "devDependencies": {
+    "@types/node": "20.19.43",
+    "typescript": "5.9.3"
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/youngjunning/koko.git",
+    "directory": "packages/agent-phone"
+  }
+}

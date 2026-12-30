@@ -1,0 +1,66 @@
+{
+  "name": "@joyally/agent-browser",
+  "version": "0.3.1",
+  "description": "Joyally Browser Agent for Node.js and agent-browser",
+  "license": "MIT",
+  "type": "commonjs",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "bin": {
+    "koko-browser": "./bin/koko-browser.mjs"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./mastra": {
+      "types": "./dist/mastra-agent.d.ts",
+      "default": "./dist/mastra-agent.js"
+    },
+    "./agent-browser": {
+      "types": "./dist/agent-browser-transport.d.ts",
+      "default": "./dist/agent-browser-transport.js"
+    },
+    "./mastra-browser": {
+      "types": "./dist/mastra-browser-transport.d.ts",
+      "default": "./dist/mastra-browser-transport.js"
+    }
+  },
+  "files": [
+    "bin",
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "scripts": {
+    "build": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\" && tsc -p tsconfig.json",
+    "test": "pnpm run build && node --test test/*.test.cjs",
+    "prepack": "pnpm run build"
+  },
+  "dependencies": {
+    "@mastra/agent-browser": "0.8.1"
+  },
+  "peerDependencies": {
+    "@mastra/core": "1.82.0",
+    "zod": "4.4.3"
+  },
+  "devDependencies": {
+    "@mastra/core": "1.82.0",
+    "@types/node": "20.19.43",
+    "typescript": "5.9.3",
+    "zod": "4.4.3"
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/youngjunning/koko.git",
+    "directory": "packages/agent-browser"
+  }
+}

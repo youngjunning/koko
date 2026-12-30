@@ -21,22 +21,24 @@ npm start
 
 ```mermaid
 flowchart LR
-  people[测试人员] -->|查看状态| console[工位控制台]
-  console -->|查询状态| server[工位服务]
-  server -->|工位状态| console
+  people[测试人员] -->|查看状态| console[控制台]
+  console -->|查询状态| server[调度服务 Server]
+  server -->|节点状态| console
   console -.->|领用与接管| server
-  worker[工位执行器 Worker] -->|WSS 注册与心跳| server
+  worker[执行节点 Worker] -->|WSS 注册与心跳| server
   worker -->|ADB 统计 Android 连接数| pool[设备池]
-  agent[业务系统或 Agent] -.->|提交任务| server
+  agent[业务系统或 Agent] -.->|提交任务| api[任务接口]
+  api -.->|申请设备| server
   server -.->|独占分配与授权| worker
   worker -.->|操作与核验| pool
   pool -.->|操作结果| worker
   worker -.->|回传证据| server
-  server -.->|结果与释放回执| agent
+  server -.->|结果与释放回执| api
+  api -.->|返回结果| agent
   server -.->|回看结果| console
 ```
 
-实线是可以在当前源码中运行的部分，虚线是计划中的任务流程。目标是让人或 Agent 按任务领用设备、执行操作、核对结果，再释放给下一项任务。设备池规划覆盖 Android 真机、Android 虚拟机和 iOS 真机。当前提供单进程服务、只读状态页和 Worker，尚不支持设备领用、远程控制、回放或 iOS 接入。
+实线是可以在当前源码中运行的部分，虚线是计划中的任务流程。目标是让人或 Agent 按任务领用设备、执行操作、核对结果，再释放给下一项任务。设备池规划覆盖 Android 真机、Android 虚拟机和 iOS 真机。当前调度服务只负责节点认证、心跳和状态查询，控制台只读。任务接口、设备领用、远程控制、回放与 iOS 接入仍在规划中。
 
 ## 部署自己的工位
 
@@ -52,7 +54,7 @@ node bin/koko.mjs init
 
 生成的 `.koko/koko-config.json` 包含只读密码 `viewerToken` 和按工位 ID 分配的 `workers` 凭证。`.koko/worker-token` 仅包含 `local` 工位的凭证。已有 `.koko` 目录时命令会停止，避免覆盖配置。
 
-### 2. 启动工位服务
+### 2. 启动调度服务
 
 使用客户端信任的 TLS 证书及私钥。下面是同机部署示例，替换证书路径并确保访问地址在证书的有效范围内。
 

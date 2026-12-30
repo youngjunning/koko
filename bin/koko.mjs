@@ -31,7 +31,7 @@ function configuration(env) {
     throw new Error('Set a Worker bearer credential using KOKO_TOKEN_FILE or KOKO_WORKSTATION_TOKEN');
   }
 
-  return { server, workerId, credential };
+  return { server, workerId, credential, adbPath: env.KOKO_ADB_PATH?.trim() };
 }
 
 function main() {
@@ -40,7 +40,8 @@ function main() {
   if (args.length === 1 && ['--help', '-h'].includes(args[0])) {
     console.log('Usage: koko [--help | --version]\n' +
       'Set KOKO_SERVER to your full WSS endpoint and KOKO_WORKER_ID to your workstation ID.\n' +
-      'Set KOKO_TOKEN_FILE or KOKO_WORKSTATION_TOKEN to supply the Worker credential.');
+      'Set KOKO_TOKEN_FILE or KOKO_WORKSTATION_TOKEN to supply the Worker credential.\n' +
+      'Optionally set KOKO_ADB_PATH to count connected Android devices.');
     return;
   }
   if (args.length === 1 && args[0] === '--version') {

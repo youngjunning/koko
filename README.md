@@ -1,6 +1,6 @@
 # 小可工位
 
-小可工位的常驻 Worker。它通过 WSS 连接由部署方配置的兼容服务，建立连接后注册工位、发送心跳，并在断线时重连。当前版本上报零设备容量。
+小可工位的常驻 Worker。它通过 WSS 连接由部署方配置的兼容服务，建立连接后注册工位、发送心跳，并在断线时重连。
 
 ## 安装
 
@@ -33,5 +33,11 @@ npm test
 ```
 
 测试使用本地 WSS 服务和临时凭证，需要带 OpenSSL 的开发环境。
+
+### 开发版的 Android 连接计数
+
+在当前源码目录运行 `npm ci`。设置上文的连接变量，再通过 `KOKO_ADB_PATH` 指定本机 Android SDK Platform Tools 中 `adb` 的路径，然后运行 `node bin/koko.mjs`。
+
+Worker 每次心跳采集 `adb devices`，只统计处于 `device` 状态的条目。心跳只上报数量。未配置、探测超时或执行失败时上报 0，WSS 连接继续运行。Worker 的可调度容量仍为 0。
 
 许可证为 [MIT](LICENSE)。

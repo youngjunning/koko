@@ -76,6 +76,7 @@ test('Worker authenticates, registers, reports zero capacity and reconnects', { 
       KOKO_SERVER: url,
       KOKO_WORKER_ID: 'ubuntu-probe',
       KOKO_TOKEN_FILE: tls.tokenFile,
+      KOKO_ADB_PATH: '',
     },
   });
   t.after(() => worker.kill());
@@ -97,6 +98,68 @@ test('Worker authenticates, registers, reports zero capacity and reconnects', { 
   assert.deepEqual(messages[0].capabilities, []);
   assert.equal(messages[1].metrics.connectedDevices, 0);
   assert.doesNotMatch(output.join(''), /fixture-worker|127\.0\.0\.1/);
+});
+
+test('Worker counts connected Android devices without reporting serials or granting capacity', {
+  timeout: 10_000,
+  skip: process.platform === 'win32' ? 'The fixture uses a POSIX executable script' : false,
+}, async t => {
+  const tls = ephemeralTls(t);
+  const adbPath = join(tls.tokenFile, '..', 'fixture adb');
+  writeFileSync(adbPath, [
+    '#!/usr/bin/env node',
+    'if (process.argv[2] !== "devices" || Object.keys(process.env).some(name => name.toUpperCase().startsWith("KOKO_"))) process.exit(1);',
+    'console.log("List of devices attached\\nfixture-phone\\tdevice\\nfixture-emulator\\tdevice\\nfixture-offline\\toffline\\nfixture-locked\\tunauthorized");',
+  ].join('\n'), { mode: 0o700 });
+
+  const server = createServer(tls.options);
+  const wss = new WebSocketServer({ noServer: true });
+  const capacities = [];
+  const heartbeats = [];
+  let finish;
+  const completed = new Promise(resolve => { finish = resolve; });
+  server.on('upgrade', (req, socket, head) => {
+    wss.handleUpgrade(req, socket, head, peer => {
+      peer.on('message', data => {
+        const message = JSON.parse(data.toString());
+        if (message.type === 'worker.register') capacities.push(message.capacity);
+        if (message.type !== 'worker.heartbeat') return;
+        heartbeats.push(message);
+        if (heartbeats.length === 1) {
+          writeFileSync(adbPath, '#!/usr/bin/env node\nprocess.exit(1);\n');
+          peer.terminate();
+        } else {
+          finish();
+        }
+      });
+    });
+  });
+  t.after(() => {
+    for (const peer of wss.clients) peer.terminate();
+    wss.close();
+  });
+  const url = await listen(t, server);
+  const worker = spawn(process.execPath, [bin], {
+    stdio: 'ignore',
+    env: {
+      ...process.env,
+      NODE_EXTRA_CA_CERTS: tls.cert,
+      KOKO_SERVER: url,
+      KOKO_WORKER_ID: 'fixture',
+      KOKO_TOKEN_FILE: tls.tokenFile,
+      KOKO_WORKSTATION_TOKEN: 'fixture-token-not-for-adb',
+      koko_fixture_secret: 'fixture-mixed-case-value',
+      KOKO_ADB_PATH: adbPath,
+    },
+  });
+  t.after(() => worker.kill());
+  const exit = once(worker, 'exit');
+  await Promise.race([completed, exit.then(() => { throw new Error('Worker exited before reporting devices'); })]);
+  worker.kill('SIGTERM');
+  assert.deepEqual(await exit, [0, null]);
+  assert.deepEqual(capacities, [0, 0]);
+  assert.deepEqual(heartbeats.map(heartbeat => heartbeat.metrics.connectedDevices), [2, 0]);
+  assert.doesNotMatch(JSON.stringify(heartbeats), /fixture-(phone|emulator|offline|locked)/);
 });
 
 test('a 403 rejects the credential and lets the service supervisor stop retries', { timeout: 8_000 }, async t => {

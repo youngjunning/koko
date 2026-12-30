@@ -1,10 +1,14 @@
+import { execFile } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { cpus, freemem, totalmem } from 'node:os';
+import { promisify } from 'node:util';
 import WebSocket from 'ws';
 
+const run = promisify(execFile);
 const HEARTBEAT_INTERVAL_MS = 15_000;
 const INITIAL_RETRY_MS = 1_000;
 const MAX_RETRY_MS = 30_000;
+const ADB_TIMEOUT_MS = 2_000;
 
 function cpuUsage() {
   let idle = 0;
@@ -16,7 +20,27 @@ function cpuUsage() {
   return { idle, total };
 }
 
-export function startWorker({ server, workerId, credential, version }, { info, fail }) {
+async function countAndroidDevices(adbPath) {
+  if (!adbPath) return 0;
+
+  const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => {
+    const key = name.toUpperCase();
+    return !key.startsWith('KOKO_') && key !== 'CREDENTIALS_DIRECTORY';
+  }));
+  try {
+    const { stdout } = await run(adbPath, ['devices'], {
+      env,
+      timeout: ADB_TIMEOUT_MS,
+      maxBuffer: 256 * 1024,
+      killSignal: 'SIGKILL',
+    });
+    return stdout.split('\n').filter(line => /^\S+\s+device\s*$/.test(line)).length;
+  } catch {
+    return 0;
+  }
+}
+
+export function startWorker({ server, workerId, credential, version, adbPath }, { info, fail }) {
   let stopped = false;
   let currentSocket;
   let retry;
@@ -40,12 +64,15 @@ export function startWorker({ server, workerId, credential, version }, { info, f
     let heartbeat;
     let pendingPing;
 
-    function sendHeartbeat() {
+    async function sendHeartbeat() {
       if (socket.readyState !== WebSocket.OPEN) return;
       if (pendingPing) {
         socket.terminate();
         return;
       }
+      const connectedDevices = await countAndroidDevices(adbPath);
+      if (stopped || socket.readyState !== WebSocket.OPEN) return;
+
       const currentCpu = cpuUsage();
       const elapsed = currentCpu.total - previousCpu.total;
       const idle = currentCpu.idle - previousCpu.idle;
@@ -57,7 +84,7 @@ export function startWorker({ server, workerId, credential, version }, { info, f
         type: 'worker.heartbeat',
         workerId,
         timestamp: Date.now(),
-        metrics: { cpu, memory, connectedDevices: 0, activeSessions: 0 },
+        metrics: { cpu, memory, connectedDevices, activeSessions: 0 },
       }));
       pendingPing = randomBytes(8);
       socket.ping(pendingPing);

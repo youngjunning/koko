@@ -20,25 +20,27 @@ pnpm start
 ## 系统关系
 
 ```mermaid
-flowchart LR
-  people[测试人员] -->|查看状态| console[控制台]
-  console -->|查询状态| server[调度服务 Server]
-  server -->|节点状态| console
-  console -.->|领用与接管| server
-  worker[执行节点 Worker] -->|WSS 注册与心跳| server
-  worker -->|ADB 统计 Android 连接数| pool[设备池]
-  agent[业务系统或 Agent] -.->|提交任务| api[任务接口]
-  api -.->|申请设备| server
-  server -.->|独占分配与授权| worker
-  worker -.->|操作与核验| pool
-  pool -.->|操作结果| worker
-  worker -.->|回传证据| server
-  server -.->|结果与释放回执| api
-  api -.->|返回结果| agent
-  server -.->|回看结果| console
+flowchart TB
+  subgraph current[已实现 · 自托管状态链路]
+    direction LR
+    console["/stations 控制台"] -->|GET /api/stations| server["自托管 Koko Server"]
+    worker["Ubuntu Worker"] -->|主动连接 WSS /worker<br/>注册与心跳| server
+    worker -->|ADB 读取连接数| android["本机 Android 设备"]
+  end
+
+  subgraph planned[规划 · 真机任务闭环]
+    direction LR
+    caller["人或业务 Agent"] -.->|提交任务| session["任务接口与工位租约"]
+    session -.->|在授予的会话内运行| phone["Phone Agent + Worker"]
+    phone -.->|动作记录与截图| outcome["任务结果核验与归还"]
+  end
+
+  current ~~~ planned
 ```
 
-实线是可以在当前源码中运行的部分，虚线是计划中的任务流程。目标是让人或 Agent 按任务领用设备、执行操作、核对结果，再释放给下一项任务。设备池规划覆盖 Android 真机、Android 虚拟机和 iOS 真机。当前调度服务只负责节点认证、心跳和状态查询，控制台只读。任务接口、设备领用、远程控制、回放与 iOS 接入仍在规划中。
+`pnpm start` 在本机启动 Server 和 Worker，生产模式由同一个 HTTPS 应用提供控制台、状态 API 和 WSS 入口。Worker 上报的 Android 连接数仅供观察，可调度容量当前为 0。
+
+目标任务先从 Android 真机跑通领用、操作、独立核验和归还。Phone Agent 包已提供任务循环与设备适配契约，接入工位会话待验收。Browser Agent 可经 `agent-browser` 操作自己的浏览器宿主。Desktop 执行仍在规划，候选驱动为 [`agent-desktop`](https://github.com/vercel-labs/agent-desktop) 和 [Cua Driver](https://github.com/trycua/cua)。
 
 ## 部署自己的工位
 

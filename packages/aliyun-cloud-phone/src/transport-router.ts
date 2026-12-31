@@ -1,5 +1,4 @@
 import {
-  ALIYUN_CLOUD_PHONE_NATIVE_UI_DUMP_COMMAND,
   ALIYUN_CLOUD_PHONE_UI_DUMP_COMMAND,
   type EcpInvoke,
 } from './ecp-session';
@@ -9,7 +8,7 @@ import type { WyaStreamSession } from './ecp-stream';
 const OPEN_API_COMMANDS = [
   'pm list packages',
   ALIYUN_CLOUD_PHONE_UI_DUMP_COMMAND,
-  ALIYUN_CLOUD_PHONE_NATIVE_UI_DUMP_COMMAND,
+  'uiautomator dump',
   'dumpsys input_method',
   'dumpsys activity activities',
   'pidof',
@@ -55,15 +54,13 @@ export function createWyaTransportRouter(options: {
     params: Parameters<EcpInvoke>[1],
     timeoutMs?: number,
     transport?: 'command-api',
-    onDispatch?: () => void,
+    onAuthorized?: () => void,
   ): ReturnType<EcpInvoke> {
     assertOpen();
     await options.assertActive();
     assertOpen();
-    const openApi = () => {
-      onDispatch?.();
-      return options.openApi(action, params, timeoutMs, transport);
-    };
+    onAuthorized?.();
+    const openApi = () => options.openApi(action, params, timeoutMs, transport);
     if (action !== 'RunSyncCommand' || transport === 'command-api') return openApi();
     const command = String(params.commandContent);
     if (OPEN_API_COMMANDS.some(prefix => command.startsWith(prefix) && /[\s']/.test(command[prefix.length] || '')))
@@ -75,7 +72,6 @@ export function createWyaTransportRouter(options: {
     assertOpen();
     if (!connection) return openApi();
     // Dispatch failures can leave the device action in progress. Never replay it.
-    onDispatch?.();
     const output = await connection.execute(command, timeoutMs);
     return { data: [{ instanceId: options.instanceId, invocationStatus: 'Success', output }] };
   }

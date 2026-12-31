@@ -51,11 +51,12 @@ test('routes long reads before opening Stream and never replays a failed device 
   });
   await router.invoke('RunSyncCommand', { commandContent: `sh -c ${quoteShellArg('logcat -d | tail')}` });
   await router.invoke('RunSyncCommand', shortCommand, 5000, 'command-api');
+  await router.invoke('RunSyncCommand', { commandContent: `sh -c ${quoteShellArg('uiautomator dump /sdcard/custom-window.xml >/dev/null')}` });
   assert.equal(connects, 0);
   await assert.rejects(router.invoke('RunSyncCommand', shortCommand), /action outcome unknown/);
   await assert.rejects(router.capture(), /capture failed/);
   assert.equal(dispatched, 1);
-  assert.equal(openApiCalls, 2);
+  assert.equal(openApiCalls, 3);
   await router.close();
   assert.equal(closes, 1);
 });
@@ -70,9 +71,9 @@ test('checks active authority on every path and rejects operations after close',
     async assertActive() { if (!active) throw new Error('lease expired'); },
     onConnectFailure() { assert.fail('expired authorization is not a Stream failure'); },
   });
-  const onDispatch = () => { assert.fail('a rejected operation was dispatched'); };
-  await assert.rejects(router.invoke('RunSyncCommand', shortCommand, 500, 'command-api', onDispatch), /lease expired/);
-  await assert.rejects(router.invoke('DescribeTasks', {}, undefined, undefined, onDispatch), /lease expired/);
+  const onAuthorized = () => { assert.fail('a rejected operation was dispatched'); };
+  await assert.rejects(router.invoke('RunSyncCommand', shortCommand, 500, 'command-api', onAuthorized), /lease expired/);
+  await assert.rejects(router.invoke('DescribeTasks', {}, undefined, undefined, onAuthorized), /lease expired/);
   await assert.rejects(router.capture(), /lease expired/);
   active = true;
   const closing = router.close();

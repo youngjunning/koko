@@ -1,0 +1,22 @@
+{
+  "name": "@joyally/koko-app",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "next build",
+    "dev:demo": "node server.mjs --dev --demo",
+    "start": "node server.mjs"
+  },
+  "dependencies": {
+    "next": "15.5.31",
+    "react": "19.1.10",
+    "react-dom": "19.1.10"
+  },
+  "devDependencies": {
+    "@types/node": "22.15.30",
+    "@types/react": "19.0.14",
+    "@types/react-dom": "19.0.6",
+    "typescript": "5.9.3"
+  }
+}

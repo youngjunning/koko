@@ -53,9 +53,9 @@ function client(port, ca) {
   return { read, until, connect, url };
 }
 
-async function setup(t, heartbeatTimeout) {
+async function setup(t, heartbeatTimeout, webHandler) {
   const { options } = ephemeralTls(t);
-  const hub = createHub({ tls: options, config, heartbeatTimeout });
+  const hub = createHub({ tls: options, config, heartbeatTimeout, webHandler });
   t.after(hub.close);
   hub.server.listen(0, '127.0.0.1');
   await once(hub.server, 'listening');
@@ -181,4 +181,31 @@ test('demo shows an actual heartbeat on loopback without inheriting deployment s
   const exit = once(child, 'exit');
   child.kill('SIGTERM');
   assert.deepEqual(await exit, [0, null]);
+});
+
+
+test('the Next.js console and aligned snapshot use viewer authorization', async t => {
+  const rendered = [];
+  const { read, connect, until } = await setup(t, 45_000, (req, res) => {
+    rendered.push(req.url);
+    res.end('Next stations');
+  });
+  assert.equal((await read('/stations', '')).status, 401);
+  assert.equal((await read('/api/stations', bearer)).status, 401);
+  assert.equal((await read('/', viewer)).status, 307);
+  assert.equal((await read('/_next/static/../stations', '')).status, 404);
+  assert.equal((await read('/stations?_rsc=page', viewer)).body, 'Next stations');
+  assert.deepEqual(rendered, ['/stations?_rsc=page']);
+
+  const peer = connect();
+  await once(peer, 'open');
+  peer.send(JSON.stringify(registration));
+  peer.send(JSON.stringify(heartbeat));
+  const station = await until('online');
+  const { data } = JSON.parse((await read('/api/stations')).body);
+  assert.equal(data.state, 'ready');
+  assert.deepEqual(data.workers[0], {
+    workerId: 'alpha', status: 'online', workerVersion: '0.1.0',
+    lastHeartbeat: station.lastHeartbeat, connectedDevices: 2,
+  });
 });

@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createHub } from './index.mjs';
 import { renderStatus } from './status.mjs';
+import { isNextAsset, redirectToStations, sendStations, serveStationsPage } from './stations.mjs';
 
 const host = '127.0.0.1';
 
@@ -26,7 +27,7 @@ export function initialize(directory) {
 
 // The demo has its own temporary identity. No deployment credentials or device
 // configuration are imported. The preview is only available on IPv4 loopback.
-export async function demo() {
+export async function demo(webHandler) {
   const root = mkdtempSync(join(tmpdir(), 'koko-demo-'));
   const key = join(root, 'key.pem');
   const cert = join(root, 'cert.pem');
@@ -56,9 +57,17 @@ export async function demo() {
     await once(hub.server, 'listening');
     preview = createServer((req, res) => {
       if (req.headers.host !== host + ':' + preview.address()?.port ||
-          req.method !== 'GET' || req.url !== '/' || req.headers['sec-fetch-site'] === 'cross-site') {
+          req.method !== 'GET' || req.headers['sec-fetch-site'] === 'cross-site') {
         return res.writeHead(404).end();
       }
+      const path = (req.url ?? '').split('?', 1)[0];
+      if (webHandler) {
+        if (path === '/') return redirectToStations(res);
+        if (path === '/api/stations') return sendStations(res, hub.snapshot());
+        if (path === '/stations') return serveStationsPage(req, res, webHandler);
+        if (isNextAsset(path)) return webHandler(req, res);
+      }
+      if (req.url !== '/' && req.url !== '/stations') return res.writeHead(404).end();
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', Refresh: '10',
         'Cache-Control': 'no-store', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'" });
       res.end(renderStatus(hub.snapshot()));
@@ -73,7 +82,7 @@ export async function demo() {
     hub.server.once('heartbeat', () => {
       if (stopped) return;
       clearTimeout(startup);
-      console.log('本机工位已上线。打开 http://' + host + ':' + preview.address().port + '/ 查看状态，按 Ctrl+C 退出。');
+      console.log('本机工位已上线。打开 http://' + host + ':' + preview.address().port + (webHandler ? '/stations' : '/') + ' 查看状态，按 Ctrl+C 退出。');
     });
     const bin = fileURLToPath(new URL('../../bin/koko.mjs', import.meta.url));
     worker = spawn(process.execPath, [bin, 'worker'], {

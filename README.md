@@ -13,9 +13,9 @@ pnpm install --frozen-lockfile
 pnpm start
 ```
 
-等终端显示「本机工位已上线」，打开它给出的本机地址。列表里应有一条在线的 `local` 工位，最近心跳每 15 秒更新。按 Ctrl+C 退出。
+等终端显示「本机工位已上线」，打开它给出的本机 `/stations` 地址。列表里应有一条在线的 `local` 工位，最近心跳每 15 秒更新。按 Ctrl+C 退出。
 
-这会启动真实的 Server 和 Worker，使用临时证书和凭证通过 WSS 通信。演示只监听 127.0.0.1，另开一个仅本机可见的免登录 HTTP 预览页。本机其他用户也可能看到这台电脑的 CPU 和内存使用率。演示不读取部署配置，也不探测设备，连接数为 0。正常退出时清理临时文件。
+这会启动 Server 和 Worker，使用临时证书和凭证通过 WSS 通信。演示只监听 127.0.0.1，另开一个仅本机可见的免登录 Next.js 预览。本机其他用户也可能看到这台电脑的 CPU 和内存使用率。演示不读取部署配置，也不探测设备，连接数为 0。正常退出时清理临时文件。
 
 ## 系统关系
 
@@ -56,13 +56,14 @@ node bin/koko.mjs init
 
 ### 2. 启动调度服务
 
-使用客户端信任的 TLS 证书及私钥。下面是同机部署示例，替换证书路径并确保访问地址在证书的有效范围内。
+发布用 Next.js 一体应用在同一个 HTTPS 进程提供 `/stations`、工位状态 API 和 Worker 的 WSS 入口。先构建应用，再启动服务。使用客户端信任的 TLS 证书及私钥，并确保访问地址在证书的有效范围内。
 
 ```sh
+pnpm build:app
 export KOKO_CONFIG_FILE="$PWD/.koko/koko-config.json"
 export KOKO_TLS_CERT=/path/to/fullchain.pem
 export KOKO_TLS_KEY=/path/to/private-key.pem
-node bin/koko.mjs server
+pnpm start:app
 ```
 
 在本机测试时，可先用以下命令生成仅供回环地址使用的临时证书，再将上面的证书路径分别设为 `.koko/cert.pem` 和 `.koko/key.pem`。
@@ -93,7 +94,7 @@ node bin/koko.mjs worker
 
 ### 4. 查看状态
 
-浏览器打开 `https://127.0.0.1:8443/`，用户名为 `viewer`，密码取自服务配置中的 `viewerToken`。也可以查询只读 API，按提示输入密码。使用本机临时证书时，给 curl 加上 `--cacert .koko/cert.pem`。
+浏览器打开 `https://127.0.0.1:8443/stations`，用户名为 `viewer`，密码取自服务配置中的 `viewerToken`。`GET /api/stations` 供页面读取工位状态。部署适配器也可查询原有的 Manager 只读 API，按提示输入密码。使用本机临时证书时，给 curl 加上 `--cacert .koko/cert.pem`。
 
 ```sh
 curl --user viewer https://127.0.0.1:8443/api/workers
@@ -102,6 +103,8 @@ curl --user viewer https://127.0.0.1:8443/api/workers
 - Worker 使用专属 Bearer 凭证连接 `/worker`，注册后发送心跳。服务收到第一条有效心跳后将状态从 `registered` 更新为 `online`。
 - 断开连接或 45 秒未收到心跳时工位转为 `offline`，清除指标，保留最近心跳的服务端接收时间。状态存放在内存中，重启后由 Worker 自动重连恢复。凭证被拒绝后需修正配置并重新启动 Worker。
 - 连接数仅统计 `adb devices` 中处于 `device` 状态的条目，不发送设备序列号。未配置 ADB、超时或执行失败时均上报 0。可调度容量目前固定为 0。
+
+`node bin/koko.mjs server` 仍可启动轻量 Server，并提供旧的状态页、Manager API 和 WSS 接入。
 
 ## 开发
 

@@ -11,3 +11,6 @@ worker-token
 # Local server credentials
 .koko/
 koko-config.json
+
+.next/
+next-env.d.ts

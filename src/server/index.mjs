@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { createServer } from 'node:https';
 import { WebSocketServer } from 'ws';
 import { renderStatus } from './status.mjs';
+import { isNextAsset, redirectToStations, sendStations, serveStationsPage } from './stations.mjs';
 
 function matches(value, expected) {
   const bytes = Buffer.from(value ?? '');
@@ -43,7 +44,7 @@ function validRegistration(message) {
     message.capacity === 0 && Array.isArray(message.capabilities) && message.capabilities.length === 0;
 }
 
-export function createHub({ tls, config, heartbeatTimeout = 45_000 }) {
+export function createHub({ tls, config, heartbeatTimeout = 45_000, webHandler }) {
   const { auth, viewer } = credentials(config);
   const stations = new Map(Array.from(auth.keys(), id => [id, {
     workerId: id, status: 'offline', workerVersion: null, lastHeartbeat: null, metrics: null,
@@ -52,15 +53,28 @@ export function createHub({ tls, config, heartbeatTimeout = 45_000 }) {
   const snapshot = () => [...stations.values()];
   const wss = new WebSocketServer({ noServer: true, maxPayload: 4096, perMessageDeflate: false });
   const server = createServer({ ...tls, minVersion: 'TLSv1.2' }, (req, res) => {
+    const path = (req.url ?? '').split('?', 1)[0];
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('X-Content-Type-Options', 'nosniff');
-    res.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'");
-    if (req.method !== 'GET' || !['/', '/api/workers'].includes(req.url)) {
-      return res.writeHead(404).end();
-    }
+    if (req.method !== 'GET') return res.writeHead(404).end();
+    if (webHandler && isNextAsset(path)) return webHandler(req, res);
+    if (!['/', '/stations', '/api/stations', '/api/workers'].includes(path) ||
+        (path === '/api/workers' && req.url !== path)) return res.writeHead(404).end();
     if (!matches(req.headers.authorization, viewer)) {
-      return res.writeHead(401, { 'WWW-Authenticate': 'Basic realm="Koko"' }).end();
+      res.writeHead(401, {
+        'WWW-Authenticate': 'Basic realm="Koko"',
+        ...(path === '/api/stations' && { 'Content-Type': 'application/json; charset=utf-8' }),
+      });
+      return res.end(path === '/api/stations'
+        ? JSON.stringify({ success: false, errorCode: 'UNAUTHORIZED', errorMessage: '请使用工位查看凭证登录。' })
+        : undefined);
     }
+    if (path === '/api/stations') return sendStations(res, snapshot());
+    if (webHandler) {
+      if (path === '/') return redirectToStations(res);
+      if (path === '/stations') return serveStationsPage(req, res, webHandler);
+    }
+    res.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'");
     const workers = snapshot();
     if (req.url === '/api/workers') {
       return res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ workers }));
@@ -135,7 +149,7 @@ export function createHub({ tls, config, heartbeatTimeout = 45_000 }) {
   };
 }
 
-export function startServer(env) {
+export function startServer(env, webHandler) {
   const { KOKO_CONFIG_FILE, KOKO_TLS_CERT, KOKO_TLS_KEY } = env;
   if (!KOKO_CONFIG_FILE || !KOKO_TLS_CERT || !KOKO_TLS_KEY) {
     throw new Error('Set KOKO_CONFIG_FILE, KOKO_TLS_CERT and KOKO_TLS_KEY');
@@ -150,7 +164,7 @@ export function startServer(env) {
   } catch {
     throw new Error('Cannot read server configuration or TLS files');
   }
-  const hub = createHub({ tls, config });
+  const hub = createHub({ tls, config, webHandler });
   hub.server.on('error', error => {
     console.error('Server error:', error.code);
     process.exitCode = 1;

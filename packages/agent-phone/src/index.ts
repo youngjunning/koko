@@ -23,3 +23,5 @@ export function describePhoneAgent() {
     providerKinds: ['local-device', 'cloud-phone'],
   });
 }
+
+export { createPhoneObservationFlow } from './phone-observation-flow';

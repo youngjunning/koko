@@ -1,0 +1,115 @@
+const assert = require('node:assert/strict');
+const { test } = require('node:test');
+const { createWyaTransportRouter } = require('../dist/stream');
+const { quoteShellArg } = require('../dist/shell');
+
+const shortCommand = { commandContent: "sh -c 'input tap 1 2'" };
+
+test('shares a failed Stream connection and falls back before dispatch', async () => {
+  let attempts = 0;
+  let openApiCalls = 0;
+  let diagnostics = 0;
+  const router = createWyaTransportRouter({
+    instanceId: 'acp-test',
+    async connectStream() { attempts++; throw new Error('ticket failed'); },
+    async openApi() { openApiCalls++; return {}; },
+    async assertActive() {},
+    onConnectFailure(error) { diagnostics++; return { reason: error.message }; },
+  });
+  await Promise.all([
+    router.invoke('RunSyncCommand', shortCommand),
+    router.invoke('RunSyncCommand', shortCommand),
+    router.capture(),
+  ]);
+  assert.equal(attempts, 1);
+  assert.equal(diagnostics, 1);
+  assert.equal(openApiCalls, 2);
+  assert.deepEqual(router.metrics(), {
+    mode: 'openapi', streamFallback: true, streamFailure: { reason: 'ticket failed' },
+  });
+  await router.close();
+});
+
+test('routes long reads before opening Stream and never replays a failed device action', async () => {
+  let openApiCalls = 0;
+  let connects = 0;
+  let dispatched = 0;
+  let closes = 0;
+  const router = createWyaTransportRouter({
+    instanceId: 'acp-test',
+    async connectStream() {
+      connects++;
+      return {
+        async execute() { dispatched++; throw new Error('action outcome unknown'); },
+        async capture() { throw new Error('capture failed'); },
+        async close() { closes++; },
+      };
+    },
+    async openApi() { openApiCalls++; return {}; },
+    async assertActive() {},
+    onConnectFailure() { assert.fail('an established Stream is not a connect failure'); },
+  });
+  await router.invoke('RunSyncCommand', { commandContent: `sh -c ${quoteShellArg('logcat -d | tail')}` });
+  await router.invoke('RunSyncCommand', shortCommand, 5000, 'command-api');
+  assert.equal(connects, 0);
+  await assert.rejects(router.invoke('RunSyncCommand', shortCommand), /action outcome unknown/);
+  await assert.rejects(router.capture(), /capture failed/);
+  assert.equal(dispatched, 1);
+  assert.equal(openApiCalls, 2);
+  await router.close();
+  assert.equal(closes, 1);
+});
+
+test('checks active authority on every path and rejects operations after close', async () => {
+  let active = false;
+  let dispatched = 0;
+  const router = createWyaTransportRouter({
+    instanceId: 'acp-test',
+    async connectStream() { assert.fail('must not start Stream without authority'); },
+    async openApi() { dispatched++; return {}; },
+    async assertActive() { if (!active) throw new Error('lease expired'); },
+    onConnectFailure() { assert.fail('expired authorization is not a Stream failure'); },
+  });
+  const onDispatch = () => { assert.fail('a rejected operation was dispatched'); };
+  await assert.rejects(router.invoke('RunSyncCommand', shortCommand, 500, 'command-api', onDispatch), /lease expired/);
+  await assert.rejects(router.invoke('DescribeTasks', {}, undefined, undefined, onDispatch), /lease expired/);
+  await assert.rejects(router.capture(), /lease expired/);
+  active = true;
+  const closing = router.close();
+  assert.equal(router.close(), closing);
+  await closing;
+  await assert.rejects(router.invoke('RunSyncCommand', shortCommand), /TRANSPORT_CLOSED/);
+  await assert.rejects(router.capture(), /TRANSPORT_CLOSED/);
+  assert.equal(dispatched, 0);
+});
+
+test('a failing diagnostics sink cannot block safe fallback', async () => {
+  const router = createWyaTransportRouter({
+    instanceId: 'acp-test',
+    async connectStream() { throw new Error('connection unavailable'); },
+    async openApi() { return { data: [{ output: 'fallback' }] }; },
+    async assertActive() {},
+    onConnectFailure() { throw new Error('logging unavailable'); },
+  });
+  assert.equal((await router.invoke('RunSyncCommand', shortCommand)).data[0].output, 'fallback');
+  assert.equal(router.metrics().streamFallback, true);
+});
+
+test('close wins before a queued Stream connection starts', async () => {
+  let releaseAuthority;
+  const authority = new Promise(resolve => { releaseAuthority = resolve; });
+  let connects = 0;
+  const router = createWyaTransportRouter({
+    instanceId: 'acp-test',
+    async connectStream() { connects++; throw new Error('must not connect'); },
+    async openApi() { assert.fail('must not fall back after close'); },
+    assertActive: () => authority,
+    onConnectFailure() { assert.fail('closing is not a Stream failure'); },
+  });
+  const rejected = assert.rejects(router.invoke('RunSyncCommand', shortCommand), /TRANSPORT_CLOSED/);
+  releaseAuthority();
+  queueMicrotask(() => { void router.close(); });
+  await rejected;
+  await router.close();
+  assert.equal(connects, 0);
+});

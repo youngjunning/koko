@@ -14,3 +14,5 @@
 pnpm --filter @joyally/agent-phone test
 pnpm --filter @joyally/agent-phone pack --dry-run
 ```
+
+集成已有 Agent 框架时，可用 `createPhoneObservationFlow` 管理观察状态、短时间画面稳定检测、动作前截图校验，以及动作后等待和取证。宿主提供截图、画面识别、任务停止检查和可选的加载状态判断，自己定义业务规则、持久化和工具输出格式。

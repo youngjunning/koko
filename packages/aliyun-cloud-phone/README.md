@@ -40,3 +40,5 @@ ASCII 文本可直接输入；中文等 Unicode 文本需要设备预装并启�
 已有设备租约的宿主可以使用 `createWyaOpenApiHandle(client, instanceId)`，或向 `EcpCloudPhoneSession` 注入自己的命令和截图传输。后者提供命令执行结果轮询、屏幕尺寸、UI 层级及输入，并支持宿主注入输入法和录屏文件策略。应用继续负责鉴权和设备释放。
 
 Stream 宿主可以调用 `launchWyaStreamBrowser`，传入 Playwright 启动器和可选的浏览器路径。macOS 默认使用已安装的 Chrome。Linux 宿主可以注入启动参数、浏览器制品解包、运行库与字体环境，以及临时目录清理。SDK 用实际启动结果检测兼容性，记录失败阶段和识别出的缺失动态库。启动成功后，调用方负责关闭浏览器和清理返回的临时目录。OpenAPI 入口的依赖无需安装 Chromium。
+
+`@joyally/aliyun-cloud-phone/stream` 提供 `createWyaStreamConnector` 和 `createWyaTransportRouter`。调用方注入 OpenAPI 客户端、业务地域、Playwright 启动器和已获准使用的无影 Web SDK 资源。Connector 管理共享浏览器、每个会话的页面、连接票据、命令和截图。Router 按设备租约使用，在 Stream 建连失败时才回退 OpenAPI，诊断或大输出命令直接走 OpenAPI。发出设备命令后的超时或断线会返回结果未知的错误，便于宿主停止任务或隔离设备。宿主继续提供租约授权、日志脱敏和设备回池策略。

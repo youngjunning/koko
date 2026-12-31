@@ -10,6 +10,10 @@
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
+    },
+    "./stream": {
+      "types": "./dist/stream.d.ts",
+      "default": "./dist/stream.js"
     }
   },
   "files": [
@@ -32,7 +36,8 @@
   },
   "devDependencies": {
     "@types/node": "20.19.43",
-    "typescript": "5.9.3"
+    "typescript": "5.9.3",
+    "playwright-core": "1.61.1"
   },
   "publishConfig": {
     "access": "public",
@@ -42,5 +47,20 @@
     "type": "git",
     "url": "git+https://github.com/youngjunning/koko.git",
     "directory": "packages/aliyun-cloud-phone"
+  },
+  "peerDependencies": {
+    "playwright-core": "^1.61.1"
+  },
+  "peerDependenciesMeta": {
+    "playwright-core": {
+      "optional": true
+    }
+  },
+  "typesVersions": {
+    "*": {
+      "stream": [
+        "dist/stream.d.ts"
+      ]
+    }
   }
 }

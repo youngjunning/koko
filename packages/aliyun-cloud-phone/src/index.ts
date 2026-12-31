@@ -11,3 +11,5 @@ export { createWyaOpenApiHandle } from './wya-openapi-session';
 export { quoteShellArg } from './shell';
 export { getCommandOutput } from './command-result';
 export * from './script-helpers';
+export { launchWyaStreamBrowser } from './stream-browser';
+export type { WyaStreamBrowserHost, WyaStreamBrowserLaunchOptions } from './stream-browser';

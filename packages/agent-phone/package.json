@@ -1,6 +1,6 @@
 {
   "name": "@joyally/agent-phone",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "description": "Joyally Phone Agent and typed device-provider contract",
   "license": "MIT",
   "type": "commonjs",

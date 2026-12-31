@@ -1,6 +1,6 @@
 {
   "name": "@joyally/aliyun-cloud-phone",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "description": "Alibaba Cloud Wuying Cloud Phone client with device sessions and leases",
   "license": "MIT",
   "type": "commonjs",

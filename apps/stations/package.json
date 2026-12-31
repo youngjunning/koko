@@ -5,8 +5,8 @@
   "type": "module",
   "scripts": {
     "build": "next build",
-    "dev:demo": "node server.mjs --dev --demo",
-    "start": "node server.mjs"
+    "start": "node server.mjs",
+    "demo": "node server.mjs --demo"
   },
   "dependencies": {
     "next": "15.5.31",

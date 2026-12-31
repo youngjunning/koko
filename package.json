@@ -26,7 +26,7 @@
     "test": "pnpm run test:workstation && pnpm -r run test && pnpm run test:integration",
     "test:workstation": "node --test test/*.test.mjs",
     "test:integration": "pnpm --filter @joyally/aliyun-cloud-phone exec tsc --strict --skipLibCheck --noEmit ../../test/integration/phone-provider.ts && node --test test/integration/*.test.mjs",
-    "start": "pnpm --filter @joyally/koko-app dev:demo",
+    "start": "pnpm run build:app && pnpm --filter @joyally/koko-app demo",
     "changeset": "changeset",
     "changeset:version": "changeset version && pnpm install --lockfile-only",
     "changeset:publish": "changeset publish",

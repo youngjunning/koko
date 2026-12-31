@@ -4,7 +4,7 @@ import { demo } from '../../src/server/setup.mjs';
 import { startServer } from '../../src/server/index.mjs';
 
 const args = process.argv.slice(2);
-const app = next({ dir: fileURLToPath(new URL('.', import.meta.url)), dev: args.includes('--dev') });
+const app = next({ dir: fileURLToPath(new URL('.', import.meta.url)), dev: false });
 
 try {
   await app.prepare();

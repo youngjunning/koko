@@ -1,6 +1,6 @@
 {
   "name": "@joyally/agent-browser",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "description": "Joyally Browser Agent for Node.js and agent-browser",
   "license": "MIT",
   "type": "commonjs",

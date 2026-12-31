@@ -1,6 +1,6 @@
 {
   "name": "@joyally/agent-browser-extension",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "description": "Joyally Browser Agent and host adapter for Chrome MV3",
   "license": "MIT",
   "type": "commonjs",

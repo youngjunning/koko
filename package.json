@@ -1,6 +1,6 @@
 {
   "name": "@joyally/koko",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Self-hosted workstation server, status page and WSS worker CLI",
   "license": "MIT",
   "type": "module",

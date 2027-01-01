@@ -42,7 +42,7 @@ async function main() {
   const command = ['worker', 'server', 'demo', 'init'].includes(args[0]) ? args.shift() : 'worker';
   if (args.length === 1 && ['--help', '-h'].includes(args[0])) {
     console.log('Usage: koko [worker | server | demo | init] [--help | --version]\n' +
-      'Run koko demo for a temporary local preview or koko init to create .koko/ credentials.\n' +
+      'Run koko demo for a local Koko Station preview or koko init to create .koko/ credentials.\n' +
       'Server: set KOKO_CONFIG_FILE, KOKO_TLS_CERT and KOKO_TLS_KEY. Optional KOKO_HOST and KOKO_PORT.\n' +
       'Worker:\n' +
       'Set KOKO_SERVER to your full WSS endpoint and KOKO_WORKER_ID to your workstation ID.\n' +

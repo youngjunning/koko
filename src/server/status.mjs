@@ -18,7 +18,7 @@ export function renderStatus(workers) {
   const devices = online.reduce((sum, w) => sum + w.metrics.connectedDevices, 0);
   return `<!doctype html>
 <html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>工位状态 · 小可工位</title>
+<title>工位状态 · Koko Station · 小可工位</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#f5f7fb;color:#182943;font:15px/1.55 system-ui,sans-serif;font-variant-numeric:tabular-nums}
@@ -51,7 +51,7 @@ th:first-child,td{padding:5px 0;display:flex;align-items:center;justify-content:
 td:before{content:attr(data-label);color:#53647e;font-size:13px}}
 </style>
 <main>
-<header><b>小可工位</b><small>每 10 秒自动刷新</small></header>
+<header><b>Koko Station · 小可工位</b><small>每 10 秒自动刷新</small></header>
 <section><h1>工位状态</h1><div>在线 <strong>${online.length} / ${workers.length}</strong>　Android 连接数 <strong>${devices}</strong></div></section>
 <table aria-label="工位列表">
 <thead><tr><th>工位 / 版本</th><th>状态</th><th>Android 连接数</th><th>CPU</th><th>内存</th><th>最近心跳 UTC</th></tr></thead>

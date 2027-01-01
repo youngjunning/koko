@@ -1,13 +1,13 @@
 {
   "name": "@joyally/koko",
   "version": "0.2.0",
-  "description": "Self-hosted workstation server, status page and WSS worker CLI",
+  "description": "Koko Station — self-hosted workstation server, status page and WSS worker CLI",
   "license": "MIT",
   "type": "module",
   "packageManager": "pnpm@10.34.4",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/youngjunning/koko.git"
+    "url": "git+https://github.com/youngjunning/koko-station.git"
   },
   "bin": {
     "koko": "./bin/koko.mjs"

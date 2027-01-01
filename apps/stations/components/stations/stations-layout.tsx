@@ -7,8 +7,8 @@ export function StationsLayout({ children, backHref }: { children: ReactNode; ba
       <a className="stations-skip" href="#stations-main">跳到主要内容</a>
       <header className="stations-bar">
         <div className="stations-bar-content">
-          <span className="stations-brand"><span aria-hidden="true" />小可工位</span>
-          <nav aria-label="小可工位">
+          <span className="stations-brand"><span aria-hidden="true" />Koko Station</span>
+          <nav aria-label="Koko Station 小可工位">
             <Link href="/stations" prefetch={false} aria-current="page">工位概览</Link>
           </nav>
           {backHref && <Link className="stations-back" href={backHref}>返回小界工厂</Link>}

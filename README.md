@@ -1,4 +1,4 @@
-# 小可工位
+# Koko Station（小可工位）
 
 用自己的电脑和手机搭建一套工位，供团队做体验走查和真机测试。工位上的 Worker 主动连接你部署的服务，浏览器打开状态页就能看到哪些工位在线、各自连接了多少台 Android 设备。
 
@@ -7,8 +7,8 @@
 需要 Node.js 22.13 或更新版本、pnpm 10.34.4 和支持 `req -addext` 的 OpenSSL。首次体验无需手机、账号或已有服务。
 
 ```sh
-git clone https://github.com/youngjunning/koko.git
-cd koko
+git clone https://github.com/youngjunning/koko-station.git
+cd koko-station
 pnpm install --frozen-lockfile
 pnpm start
 ```
@@ -23,7 +23,7 @@ pnpm start
 flowchart TB
   subgraph current[已实现 · 自托管状态链路]
     direction LR
-    console["/stations 控制台"] -->|GET /api/stations| server["自托管 Koko Server"]
+    console["/stations 控制台"] -->|GET /api/stations| server["自托管 Koko Station Server"]
     worker["Ubuntu Worker"] -->|主动连接 WSS /worker<br/>注册与心跳| server
     worker -->|ADB 读取连接数| android["本机 Android 设备"]
   end

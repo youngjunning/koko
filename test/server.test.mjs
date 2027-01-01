@@ -174,6 +174,7 @@ test('demo shows an actual heartbeat on loopback without inheriting deployment s
   const [line] = await once(child.stdout, 'data', { signal: AbortSignal.timeout(7000) });
   const url = /http:\/\/127\.0\.0\.1:\d+\//.exec(line)[0];
   const html = await (await fetch(url)).text();
+  assert.match(html, /Koko Station/);
   assert.match(html, /class="online"/);
   assert.match(html, />local</);
   assert.doesNotMatch(html, /ignored/);

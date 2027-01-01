@@ -27,21 +27,32 @@ export function createWyaTransportRouter(options: {
   let closing: Promise<void> | undefined;
   let fallback: { mode: 'openapi'; streamFallback: true; streamFailure: Record<string, unknown> } | undefined;
 
-  function getStream() {
-    if (!stream) {
-      const started = Date.now();
-      stream = Promise.resolve().then(() => closed ? undefined : options.connectStream()).catch(error => {
-        if (closed) return undefined;
-        let streamFailure: Record<string, unknown> = {};
-        try {
-          streamFailure = options.onConnectFailure(error, Date.now() - started);
-        } catch {
-          // Diagnostics cannot block fallback before a device action has been dispatched.
-        }
-        fallback = { mode: 'openapi', streamFallback: true, streamFailure };
-        return undefined;
-      });
+  async function connectWithFallback() {
+    const started = Date.now();
+    try {
+      return await options.connectStream();
+    } catch (error) {
+      if (closed) return undefined;
+      let streamFailure: Record<string, unknown> = {};
+      try {
+        streamFailure = options.onConnectFailure(error, Date.now() - started);
+      } catch {
+        // Diagnostics cannot block fallback before a device action has been dispatched.
+      }
+      fallback = { mode: 'openapi', streamFallback: true, streamFailure };
+      return undefined;
     }
+  }
+
+  async function getStream() {
+    if (stream) return stream;
+    await options.assertActive();
+    assertOpen();
+    if (stream) return stream;
+    // Publish the pending connection before the host callback can close the router.
+    let resolveConnection!: (connection: Promise<WyaStreamSession | undefined>) => void;
+    stream = new Promise(resolve => { resolveConnection = resolve; });
+    resolveConnection(connectWithFallback());
     return stream;
   }
 

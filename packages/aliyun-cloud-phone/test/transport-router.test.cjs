@@ -114,3 +114,88 @@ test('close wins before a queued Stream connection starts', async () => {
   await router.close();
   assert.equal(connects, 0);
 });
+
+test('closes a Stream when the host closes the router during connection setup', async () => {
+  let closes = 0;
+  const router = createWyaTransportRouter({
+    instanceId: 'acp-test',
+    async connectStream() {
+      void router.close();
+      return {
+        async capture() { assert.fail('must not capture after close'); },
+        async close() { closes++; },
+      };
+    },
+    async openApi() { assert.fail('must not fall back after close'); },
+    async assertActive() {},
+    onConnectFailure() { assert.fail('closing is not a Stream failure'); },
+  });
+
+  await assert.rejects(router.capture(), /TRANSPORT_CLOSED/);
+  await router.close();
+  assert.equal(closes, 1);
+});
+
+test('rechecks the lease before opening Stream without caching a rejected lease as a fallback', async () => {
+  let active = true;
+  let revokeBeforeConnecting = true;
+  let connects = 0;
+  const frame = Buffer.from('fixture-image');
+  const router = createWyaTransportRouter({
+    instanceId: 'acp-test',
+    async connectStream() {
+      connects++;
+      return { async capture() { return frame; }, async close() {} };
+    },
+    async openApi() { assert.fail('must not fall back after the lease expired'); },
+    async assertActive() {
+      if (!active) throw new Error('lease expired');
+      if (revokeBeforeConnecting) {
+        revokeBeforeConnecting = false;
+        queueMicrotask(() => { active = false; });
+      }
+    },
+    onConnectFailure() { assert.fail('expired lease is not a Stream failure'); },
+  });
+
+  await assert.rejects(router.capture(), /lease expired/);
+  assert.equal(connects, 0);
+  assert.equal(await router.metrics(), undefined);
+
+  active = true;
+  assert.equal(await router.capture(), frame);
+  assert.equal(connects, 1);
+  await router.close();
+});
+
+for (const invalidation of ['lease expiry', 'close']) {
+  test(`discards a pending Stream screenshot after ${invalidation}`, async () => {
+    let active = true;
+    const started = Promise.withResolvers();
+    const pendingFrame = Promise.withResolvers();
+    const router = createWyaTransportRouter({
+      instanceId: 'acp-test',
+      async connectStream() {
+        return {
+          capture() {
+            started.resolve();
+            return pendingFrame.promise;
+          },
+          async close() {},
+        };
+      },
+      async openApi() { assert.fail('must not fall back for an in-flight capture'); },
+      async assertActive() { if (!active) throw new Error('lease expired'); },
+      onConnectFailure() { assert.fail('frame rejection is not a Stream failure'); },
+    });
+
+    const capture = router.capture();
+    await started.promise;
+    if (invalidation === 'lease expiry') active = false;
+    else await router.close();
+    const rejected = assert.rejects(capture, invalidation === 'lease expiry' ? /lease expired/ : /TRANSPORT_CLOSED/);
+    pendingFrame.resolve(Buffer.from('fixture-image'));
+    await rejected;
+    await router.close();
+  });
+}

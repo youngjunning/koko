@@ -1,5 +1,11 @@
 # @joyally/aliyun-cloud-phone
 
+## 0.3.1
+
+### Patch Changes
+
+- Revalidate the device lease before opening a Stream connection. Discard screenshots if the lease expires or the transport closes while capture is in flight.
+
 ## 0.3.0
 
 ### Minor Changes

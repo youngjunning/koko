@@ -21,11 +21,10 @@
     "node": ">=22"
   },
   "scripts": {
-    "build": "pnpm run build:workstation && pnpm -r run build",
+    "build": "pnpm run build:workstation && pnpm run build:app",
     "build:workstation": "node --check bin/koko.mjs && node --check src/worker.mjs && node --check src/server/index.mjs && node --check src/server/status.mjs && node --check src/server/setup.mjs && node --check src/server/stations.mjs && node --check apps/stations/server.mjs",
-    "test": "pnpm run test:workstation && pnpm -r run test && pnpm run test:integration",
+    "test": "pnpm run test:workstation",
     "test:workstation": "node --test test/*.test.mjs",
-    "test:integration": "pnpm --filter @joyally/aliyun-cloud-phone exec tsc --strict --skipLibCheck --noEmit ../../test/integration/phone-provider.ts && node --test test/integration/*.test.mjs",
     "start": "pnpm run build:app && pnpm --filter @joyally/koko-app demo",
     "changeset": "changeset",
     "changeset:version": "changeset version && pnpm install --lockfile-only",

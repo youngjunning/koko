@@ -116,17 +116,16 @@ pnpm build
 pnpm test
 ```
 
-本仓使用 pnpm workspace 维护小可工位、无影云手机客户端以及手机、Node 浏览器和浏览器扩展 Agent。模型、设备 Provider 和应用宿主由调用方按各包的公开接口接入。
+本仓维护小可工位。`@joyally/koko` 提供 `koko` 命令、Server 和 Worker，[工位控制台](apps/stations) 随源码部署。运行工位无需克隆其他仓库。
 
-| npm 包 | 用途 |
+手机和浏览器相关的通用包已迁至 [Joyally](https://github.com/youngjunning/joyally)，各自独立发版。现有 npm 包名、导入路径和 `koko-browser` 命令保持不变。
+
+| 通用包 | 用途 |
 | --- | --- |
-| `@joyally/koko` | 使用 `koko` 命令运行工位 Server、Worker 和本地示例。 |
-| [`@joyally/agent-phone`](packages/agent-phone) | 手机任务循环、设备 Provider 契约和视觉操作。 |
-| [`@joyally/aliyun-cloud-phone`](packages/aliyun-cloud-phone) | 阿里云无影云手机的会话、设备领取和释放。 |
-| [`@joyally/agent-browser`](packages/agent-browser) | Node.js 浏览器 Agent、浏览器适配器和 `koko-browser` 命令。 |
-| [`@joyally/agent-browser-extension`](packages/agent-browser-extension) | Chrome MV3 Agent、页面消息和 DOM 操作。 |
-
-各包分别发版。只需要领取和控制无影实例时，应用安装 `@joyally/aliyun-cloud-phone`。`@joyally/agent-phone` 单向依赖无影包，支持通过 `createAliyunCloudPhoneRuntime(session)` 接收已有无影会话。它也支持通过 `createVisualPhoneRuntime({ provider })` 接入其他设备。应用负责释放租约，仓库级测试验证两个包的组合。
+| [`@joyally/agent-phone`](https://github.com/youngjunning/joyally/tree/main/packages/agent-phone) | 手机任务循环、设备 Provider 契约和视觉操作。 |
+| [`@joyally/aliyun-cloud-phone`](https://github.com/youngjunning/joyally/tree/main/packages/aliyun-cloud-phone) | 阿里云无影云手机的会话、设备领取和释放。 |
+| [`@joyally/agent-browser`](https://github.com/youngjunning/joyally/tree/main/packages/agent-browser) | Node.js 浏览器 Agent、浏览器适配器和 `koko-browser` 命令。 |
+| [`@joyally/agent-browser-extension`](https://github.com/youngjunning/joyally/tree/main/packages/agent-browser-extension) | Chrome MV3 Agent、页面消息和 DOM 操作。 |
 
 提交影响可发布包的改动时运行 `pnpm changeset`。由维护者运行 `pnpm changeset:version` 更新版本、更新日志和锁文件。待发布版本通过测试和打包检查后，由获授权的维护者运行 `pnpm changeset:publish`。
 

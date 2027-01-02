@@ -93,6 +93,33 @@ flowchart TB
 
 `src/phone-agent.mjs` 只把租约、Provider 和模型回调交给 `@joyally/agent-phone`。这样 Koko Station 保留设备执行边界，Phone Agent 保留模型工具循环和证据约束。当前 Worker 心跳仍是观察入口，真实任务会话需要由上层工位服务显式创建。
 
+最小任务绑定如下。`complete` 应连接你的模型客户端，租约必须由上层工位服务签发，不能从设备序列号临时拼接。
+
+```js
+import { createAdbPhoneProvider } from '@joyally/koko/src/phone/adb-phone-provider.mjs';
+import { createStationPhoneAgent } from '@joyally/koko/src/phone-agent.mjs';
+
+const provider = createAdbPhoneProvider({
+  adbPath: process.env.KOKO_ADB_PATH,
+  deviceId: process.env.KOKO_PHONE_DEVICE_ID,
+});
+const lease = {
+  leaseId: process.env.KOKO_PHONE_LEASE_ID,
+  deviceId: process.env.KOKO_PHONE_DEVICE_ID,
+  providerId: provider.id,
+};
+const agent = createStationPhoneAgent({
+  instructions: '先观察手机，再执行动作。动作后重新观察并报告阻塞状态。',
+  lease,
+  provider,
+  complete: request => model.complete(request),
+});
+
+const result = await agent.generate('读取当前酒店 App 页面。');
+```
+
+这个示例只展示绑定关系。登录、定位授权、业务断言、截图脱敏和归还租约仍由上层任务服务负责。
+
 ## 部署自己的工位
 
 以下命令使用当前仓库的源码。旧版 `v0.1.0` 只含 Worker。也可在源码目录运行 `npm install --global .`，将下文的 `node bin/koko.mjs` 换成 `koko`。

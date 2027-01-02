@@ -23,14 +23,13 @@ function attribute(source, name) {
   return match?.[1] ?? '';
 }
 
-function usefulNode(source) {
+function actionableNode(source) {
   return !!parseBounds(attribute(source, 'bounds')) && (
     attribute(source, 'clickable') === 'true' ||
     attribute(source, 'focusable') === 'true' ||
-    attribute(source, 'focused') === 'true' ||
-    attribute(source, 'text') ||
-    attribute(source, 'content-desc') ||
-    attribute(source, 'resource-id')
+    attribute(source, 'long-clickable') === 'true' ||
+    attribute(source, 'editable') === 'true' ||
+    attribute(source, 'class').endsWith('EditText')
   );
 }
 
@@ -38,7 +37,7 @@ function decorateHierarchy(xml) {
   const refs = new Map();
   let sequence = 0;
   const hierarchy = xml.replace(/<node\b([^>]*?)(\/?)>/g, (whole, source, closing) => {
-    if (!usefulNode(source)) return whole;
+    if (!actionableNode(source)) return whole;
     const ref = '@e' + (++sequence);
     refs.set(ref, {
       bounds: parseBounds(attribute(source, 'bounds')),
@@ -65,6 +64,22 @@ function parseScreenSize(value) {
   const match = matches.at(-1);
   if (!match) throw new Error('ADB did not report a valid screen size.');
   return { width: Number(match[1]), height: Number(match[2]) };
+}
+
+function isCompletePng(bytes) {
+  const signature = [137, 80, 78, 71, 13, 10, 26, 10];
+  if (bytes.length < signature.length || !signature.every((value, index) => bytes[index] === value)) return false;
+  let offset = signature.length;
+  while (offset + 12 <= bytes.length) {
+    const length = ((bytes[offset] << 24) >>> 0) | (bytes[offset + 1] << 16) |
+      (bytes[offset + 2] << 8) | bytes[offset + 3];
+    const end = offset + 12 + length;
+    if (!Number.isSafeInteger(end) || end > bytes.length) return false;
+    const type = String.fromCharCode(bytes[offset + 4], bytes[offset + 5], bytes[offset + 6], bytes[offset + 7]);
+    if (type === 'IEND') return length === 0 && end === bytes.length;
+    offset = end;
+  }
+  return false;
 }
 
 /**
@@ -172,9 +187,10 @@ export function createAdbPhoneProvider(options = {}) {
     async screenshot(_input, context) {
       const result = await command(['exec-out', 'screencap', '-p'], context, { binary: true });
       const bytes = Buffer.isBuffer(result.stdout) ? result.stdout : Buffer.from(result.stdout);
-      if (bytes.length < 8 || bytes.subarray(0, 8).compare(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])) !== 0)
+      const dataBase64 = bytes.toString('base64');
+      if (!isCompletePng(bytes))
         throw new Error('ADB returned an invalid PNG screenshot.');
-      return { mimeType: 'image/png', dataBase64: bytes.toString('base64') };
+      return { mimeType: 'image/png', dataBase64 };
     },
   });
 }

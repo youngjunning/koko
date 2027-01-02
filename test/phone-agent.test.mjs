@@ -5,7 +5,7 @@ import { createAdbPhoneProvider } from '../src/phone/adb-phone-provider.mjs';
 
 const lease = { leaseId: 'lease-1', deviceId: 'phone-1', providerId: 'adb:phone-1' };
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYGBgAAAABQABpfZFQAAAAABJRU5ErkJggg==', 'base64');
-const hierarchy = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><hierarchy><node class="android.widget.FrameLayout" bounds="[0,0][1080,2400]"><node text="杭州" clickable="true" bounds="[20,100][400,180]"/><node class="android.widget.EditText" editable="true" resource-id="search" bounds="[20,200][800,280]"/></node></hierarchy>';
+const hierarchy = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><hierarchy><node class="android.widget.FrameLayout" bounds="[0,0][1080,2400]"><node text="杭州" clickable="true" bounds="[20,100][400,180]"/><node class="android.widget.EditText" editable="true" resource-id="search" bounds="[20,200][800,280]"/><node text="静态说明" resource-id="label" bounds="[20,300][400,360]"/></node></hierarchy>';
 
 function adbFixture() {
   const calls = [];
@@ -29,6 +29,7 @@ test('ADB Phone Provider turns a fresh UI hierarchy into lease-bound refs and in
   const snapshot = await provider.snapshot({}, context);
   assert.match(snapshot.hierarchy, /ref="@e1"/);
   assert.match(snapshot.hierarchy, /ref="@e2"/);
+  assert.doesNotMatch(snapshot.hierarchy, /ref="@e3"/);
   await provider.tap({ snapshotToken: snapshot.token, ref: '@e1' }, context);
   await assert.rejects(provider.tap({ snapshotToken: snapshot.token, ref: '@e1' }, context), /stale/);
   assert.deepEqual(fixture.calls[2], ['shell', 'input', 'tap', '210', '140']);
@@ -47,6 +48,16 @@ test('ADB Phone Provider supports typing, swiping, back and complete screenshots
   assert.deepEqual(Buffer.from(screenshot.dataBase64, 'base64'), png);
   assert.ok(fixture.calls.some(args => args.join(' ') === 'shell input text 杭州%shotel'));
   assert.ok(fixture.calls.some(args => args.join(' ') === 'shell input keyevent 4'));
+});
+
+test('ADB Phone Provider rejects a truncated PNG before returning it to Phone Agent', async () => {
+  const fixture = adbFixture();
+  fixture.runAdb = async (args, options = {}) => {
+    if (args[0] === 'exec-out' && args[1] === 'screencap') return { stdout: png.subarray(0, -8) };
+    return adbFixture().runAdb(args, options);
+  };
+  const provider = createAdbPhoneProvider({ deviceId: 'phone-1', runAdb: fixture.runAdb });
+  await assert.rejects(provider.screenshot({}, { lease }), /invalid PNG/);
 });
 
 test('ADB Phone Provider refuses a lease for another device before executing a command', async () => {

@@ -127,7 +127,11 @@ export function createAdbPhoneProvider(options = {}) {
     id: `adb:${deviceId}`,
     async openApp(input, context) {
       if (!/^[-A-Za-z0-9_.]+$/.test(input?.appId ?? '')) throw new Error('Phone appId is invalid.');
-      await command(['shell', 'monkey', '-p', input.appId, '-c', 'android.intent.category.LAUNCHER', '1'], context);
+      const resolved = await command(['shell', 'cmd', 'package', 'resolve-activity', '--brief', input.appId], context);
+      const component = outputText(resolved.stdout).trim().split(/\r?\n/).filter(Boolean).at(-1);
+      if (!component || !component.includes('/') || /No activity found/i.test(component))
+        throw new Error('ADB could not resolve the app launcher activity.');
+      await command(['shell', 'am', 'start', '-W', '-n', component], context);
       invalidate();
       return { success: true, appId: input.appId };
     },

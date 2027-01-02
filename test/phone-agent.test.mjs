@@ -14,6 +14,7 @@ function adbFixture() {
     runAdb: async (args, options = {}) => {
       calls.push(args);
       if (args[0] === 'shell' && args[1] === 'uiautomator') return { stdout: '' };
+      if (args[0] === 'shell' && args[1] === 'cmd' && args[2] === 'package') return { stdout: 'phone.app/.MainActivity\n' };
       if (args[0] === 'exec-out' && args[1] === 'cat') return { stdout: Buffer.from(hierarchy) };
       if (args[0] === 'exec-out' && args[1] === 'screencap') return { stdout: png };
       if (args[0] === 'shell' && args[1] === 'wm') return { stdout: 'Physical size: 1080x2400\n' };
@@ -34,6 +35,16 @@ test('ADB Phone Provider turns a fresh UI hierarchy into lease-bound refs and in
   await provider.tap({ snapshotToken: snapshot.token, ref: '@e1' }, context);
   await assert.rejects(provider.tap({ snapshotToken: snapshot.token, ref: '@e1' }, context), /stale/);
   assert.deepEqual(fixture.calls[2], ['shell', 'input', 'tap', '210', '140']);
+});
+
+test('ADB Phone Provider resolves and opens an app without relying on monkey exit codes', async () => {
+  const fixture = adbFixture();
+  const provider = createAdbPhoneProvider({ deviceId: 'phone-1', runAdb: fixture.runAdb });
+  await provider.openApp({ appId: 'com.example.hotel' }, { lease });
+  assert.deepEqual(fixture.calls.slice(0, 2), [
+    ['shell', 'cmd', 'package', 'resolve-activity', '--brief', 'com.example.hotel'],
+    ['shell', 'am', 'start', '-W', '-n', 'phone.app/.MainActivity'],
+  ]);
 });
 
 test('ADB Phone Provider supports typing, swiping, back and complete screenshots under the same lease', async () => {

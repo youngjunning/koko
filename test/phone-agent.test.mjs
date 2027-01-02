@@ -136,6 +136,20 @@ test('ADB Phone Provider keeps a complete PNG when the shell process exits after
   assert.deepEqual(Buffer.from(screenshot.dataBase64, 'base64'), png);
 });
 
+test('ADB Phone Provider classifies a USB read failure as an unavailable device', async () => {
+  const fixture = adbFixture();
+  fixture.runAdb = async (args, options = {}) => {
+    if (args[0] === 'shell' && args.includes('screencap')) {
+      const error = new Error('AdbUsbConnection: terminated (data): Undefined error: 0');
+      error.stderr = Buffer.from('connection terminated: read failed');
+      throw error;
+    }
+    return adbFixture().runAdb(args, options);
+  };
+  const provider = createAdbPhoneProvider({ deviceId: 'phone-1', runAdb: fixture.runAdb });
+  await assert.rejects(provider.screenshot({}, { lease }), error => error.code === 'ADB_DEVICE_UNAVAILABLE');
+});
+
 test('ADB Phone Provider falls back to a device-side screenshot file after a truncated stream', async () => {
   const fixture = adbFixture();
   const baseRunAdb = fixture.runAdb;

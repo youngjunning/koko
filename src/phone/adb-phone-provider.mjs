@@ -22,7 +22,7 @@ function errorText(error) {
 }
 
 function isDeviceUnavailableError(error) {
-  return /device\s+(?:'.*?'\s+)?(?:not found|offline)|no devices?\/emulators found|closed|disconnected|transport.*(?:closed|reset)|cannot connect to daemon/i.test(errorText(error));
+  return /device\s+(?:'.*?'\s+)?(?:not found|offline)|no devices?\/emulators found|closed|disconnected|transport.*(?:closed|reset)|(?:adb_usb_connection|undefined error|read failed)|cannot connect to daemon/i.test(errorText(error));
 }
 
 function deviceUnavailableError(error, phase = 'command') {

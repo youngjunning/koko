@@ -89,7 +89,7 @@ flowchart TB
 
 ### Phone Agent 宿主接入
 
-`src/phone/adb-phone-provider.mjs` 是轻量 ADB 适配器。它负责打开 App、读取带 `@e1` 引用的 UI 层级、点击、普通文本输入、滑动、系统返回和 PNG 截图。`src/phone/adb-visual-phone-provider.mjs` 复用同一租约接入 Phone Agent 的视觉运行时，为 Flutter 等自绘界面提供坐标点击、输入、滑动和截图。每个动作都核对 `PhoneDeviceLease.deviceId`，层级动作只接受最近一次快照的引用，动作后会使旧引用失效。它不会解析酒店业务、推断价格或绕过系统权限。
+`src/phone/adb-phone-provider.mjs` 是轻量 ADB 适配器。它负责打开 App、读取带 `@e1` 引用的 UI 层级、点击、普通文本输入、滑动、系统返回和 PNG 截图。直接截图流被截断时，它会有界地改用设备端 PNG 文件回读，并在两条路径上都拒绝不完整画面。`src/phone/adb-visual-phone-provider.mjs` 复用同一租约接入 Phone Agent 的视觉运行时，为 Flutter 等自绘界面提供坐标点击、输入、滑动和截图。每个动作都核对 `PhoneDeviceLease.deviceId`，层级动作只接受最近一次快照的引用，动作后会使旧引用失效。它不会解析酒店业务、推断价格或绕过系统权限。
 
 `src/phone/adb-device-readiness.mjs` 在 smoke 开始前只读回 `adb devices -l`，并在 macOS 上通过 `src/phone/usb-hardware-probe.mjs` 分开记录 USB 硬件是否被宿主发现。请求的序列号缺失时返回稳定的 `device-unavailable`，设备处于 `unauthorized` 或其他非 `device` 状态时返回 `device-not-ready`。USB 硬件已发现不等于 ADB 已列出或已授权，Harness 会保留 `hardwareDetected` 与 ADB 状态，不会静默改用另一台设备、模拟器或夹具。
 

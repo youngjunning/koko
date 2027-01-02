@@ -89,7 +89,7 @@ flowchart TB
 
 ### Phone Agent 宿主接入
 
-`src/phone/adb-phone-provider.mjs` 是轻量 ADB 适配器。它负责打开 App、读取带 `@e1` 引用的 UI 层级、点击、普通文本输入、滑动、系统返回和 PNG 截图。每个动作都核对 `PhoneDeviceLease.deviceId`，层级动作只接受最近一次快照的引用，动作后会使旧引用失效。它不会解析酒店业务、推断价格或绕过系统权限。
+`src/phone/adb-phone-provider.mjs` 是轻量 ADB 适配器。它负责打开 App、读取带 `@e1` 引用的 UI 层级、点击、普通文本输入、滑动、系统返回和 PNG 截图。`src/phone/adb-visual-phone-provider.mjs` 复用同一租约接入 Phone Agent 的视觉运行时，为 Flutter 等自绘界面提供坐标点击、输入、滑动和截图。每个动作都核对 `PhoneDeviceLease.deviceId`，层级动作只接受最近一次快照的引用，动作后会使旧引用失效。它不会解析酒店业务、推断价格或绕过系统权限。
 
 `src/phone-agent.mjs` 只把租约、Provider 和模型回调交给 `@joyally/agent-phone`。这样 Koko Station 保留设备执行边界，Phone Agent 保留模型工具循环和证据约束。当前 Worker 心跳仍是观察入口，真实任务会话需要由上层工位服务显式创建。
 

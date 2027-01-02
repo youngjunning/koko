@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { createVisualPhoneRuntime } from '@joyally/agent-phone';
 import { createStationPhoneAgent } from '../src/phone-agent.mjs';
 import { createAdbPhoneProvider } from '../src/phone/adb-phone-provider.mjs';
+import { createAdbVisualPhoneProvider } from '../src/phone/adb-visual-phone-provider.mjs';
 
 const lease = { leaseId: 'lease-1', deviceId: 'phone-1', providerId: 'adb:phone-1' };
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYGBgAAAABQABpfZFQAAAAABJRU5ErkJggg==', 'base64');
@@ -88,6 +90,21 @@ test('ADB Phone Provider keeps a complete PNG when the shell process exits after
   const screenshot = await provider.screenshot({}, { lease });
   assert.equal(screenshot.mimeType, 'image/png');
   assert.deepEqual(Buffer.from(screenshot.dataBase64, 'base64'), png);
+});
+
+test('ADB visual Phone Provider reuses the lease and exposes coordinate actions for custom-rendered screens', async () => {
+  const fixture = adbFixture();
+  const visual = await createAdbVisualPhoneProvider({ deviceId: 'phone-1', runAdb: fixture.runAdb, lease });
+  assert.deepEqual(visual.screenSize, { width: 1080, height: 2400 });
+  const runtime = createVisualPhoneRuntime({ provider: visual });
+  await runtime.execute({ action: 'tap', x: 500, y: 529 });
+  await runtime.execute({ action: 'input', x: 463, y: 250, text: '杭州酒店' });
+  await runtime.execute({ action: 'swipe', x: 500, y: 792, endX: 500, endY: 208 });
+  const screenshot = await runtime.observe();
+  assert.match(screenshot.dataUrl, /^data:image\/png;base64,/);
+  assert.ok(fixture.calls.some(args => args.join(' ') === 'shell input tap 540 1270'));
+  assert.ok(fixture.calls.some(args => args.join(' ') === 'shell input text 杭州酒店'));
+  assert.ok(fixture.calls.some(args => args.join(' ') === 'shell input swipe 540 1901 540 499 300'));
 });
 
 test('ADB Phone Provider refuses a lease for another device before executing a command', async () => {

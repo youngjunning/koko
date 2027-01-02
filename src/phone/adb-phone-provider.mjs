@@ -139,6 +139,42 @@ export function createAdbPhoneProvider(options = {}) {
     current = undefined;
   }
 
+  async function getScreenSize(context) {
+    if (!screenSize) {
+      const result = await command(['shell', 'wm', 'size'], context);
+      screenSize = parseScreenSize(outputText(result.stdout));
+    }
+    return { ...screenSize };
+  }
+
+  async function tapAt(input, context) {
+    if (!Number.isFinite(input?.x) || !Number.isFinite(input?.y) || input.x < 0 || input.y < 0)
+      throw new Error('ADB coordinate tap requires non-negative finite coordinates.');
+    await command(['shell', 'input', 'tap', String(Math.round(input.x)), String(Math.round(input.y))], context);
+    invalidate();
+  }
+
+  async function typeAt(input, context) {
+    if (typeof input?.text !== 'string' || !input.text) throw new Error('ADB coordinate input requires text.');
+    if (Number.isFinite(input.x) && Number.isFinite(input.y))
+      await tapAt(input, context);
+    if (input.replace === true) {
+      await command(['shell', 'input', 'keyevent', '123'], context);
+      await command(['shell', 'input', 'keyevent', '--longpress', '67'], context);
+    }
+    await command(['shell', 'input', 'text', encodeAndroidText(input.text)], context);
+    invalidate();
+  }
+
+  async function swipeAt(input, context) {
+    const values = ['startX', 'startY', 'endX', 'endY'].map(key => input?.[key]);
+    if (values.some(value => !Number.isFinite(value) || value < 0))
+      throw new Error('ADB coordinate swipe requires non-negative finite coordinates.');
+    await command(['shell', 'input', 'swipe', ...values.map(value => String(Math.round(value))),
+      String(Math.max(100, Math.round(input.durationMs ?? 300)))], context);
+    invalidate();
+  }
+
   return Object.freeze({
     id: `adb:${deviceId}`,
     async openApp(input, context) {
@@ -187,11 +223,7 @@ export function createAdbPhoneProvider(options = {}) {
     async swipe(input, context) {
       const direction = input?.direction;
       if (!['up', 'down', 'left', 'right'].includes(direction)) throw new Error('Phone swipe direction is invalid.');
-      if (!screenSize) {
-        const result = await command(['shell', 'wm', 'size'], context);
-        screenSize = parseScreenSize(outputText(result.stdout));
-      }
-      const { width, height } = screenSize;
+      const { width, height } = await getScreenSize(context);
       const points = {
         up: [width / 2, height * 0.8, width / 2, height * 0.2],
         down: [width / 2, height * 0.2, width / 2, height * 0.8],
@@ -221,6 +253,10 @@ export function createAdbPhoneProvider(options = {}) {
         throw new Error('ADB returned an invalid PNG screenshot.');
       return { mimeType: 'image/png', dataBase64 };
     },
+    getScreenSize,
+    tapAt,
+    typeAt,
+    swipeAt,
   });
 }
 

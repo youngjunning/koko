@@ -9,6 +9,9 @@ const appId = process.env.KOKO_PHONE_APP?.trim();
 if (!deviceId || !appId) throw new Error('Set KOKO_PHONE_DEVICE and KOKO_PHONE_APP for a visual phone smoke.');
 
 const adbPath = process.env.KOKO_ADB_PATH?.trim() || 'adb';
+const initialWaitMs = Number(process.env.KOKO_PHONE_INITIAL_WAIT_MS?.trim() || 2000);
+if (!Number.isInteger(initialWaitMs) || initialWaitMs < 0 || initialWaitMs > 3000)
+  throw new Error('KOKO_PHONE_INITIAL_WAIT_MS must be an integer between 0 and 3000.');
 const lease = {
   leaseId: process.env.KOKO_PHONE_LEASE_ID?.trim() || `visual-live-${deviceId}`,
   deviceId,
@@ -28,6 +31,8 @@ await host.openApp({ appId }, context);
 const visualProvider = await createAdbVisualPhoneProvider({ deviceId, adbPath, lease });
 const runtime = createVisualPhoneRuntime({ provider: visualProvider });
 if (outputDir) await mkdir(outputDir, { recursive: true });
+
+if (initialWaitMs > 0) await runtime.execute({ action: 'wait', ms: initialWaitMs });
 
 async function capture(label) {
   const screenshot = await runtime.observe();
@@ -57,6 +62,7 @@ console.log(JSON.stringify({
   provider: visualProvider.id,
   deviceId,
   appId,
+  initialWaitMs,
   screenSize: visualProvider.screenSize,
   operationCount: operations.length,
   captures,

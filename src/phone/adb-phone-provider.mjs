@@ -133,7 +133,10 @@ export function createAdbPhoneProvider(options = {}) {
     },
     async snapshot(_input, context) {
       await command(['shell', 'uiautomator', 'dump', UI_DUMP_PATH], context);
-      const result = await command(['exec-out', 'shell', 'cat', UI_DUMP_PATH], context, { binary: true });
+      // `exec-out` already executes the remaining arguments directly on the
+      // device. Adding a second `shell` token makes Android try to execute a
+      // command literally named `shell`, which fails on real ADB devices.
+      const result = await command(['exec-out', 'cat', UI_DUMP_PATH], context, { binary: true });
       const xml = outputText(result.stdout).trim();
       if (!xml.startsWith('<?xml') && !xml.startsWith('<hierarchy')) throw new Error('ADB returned an invalid UI hierarchy.');
       const decorated = decorateHierarchy(xml);

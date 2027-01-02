@@ -14,7 +14,7 @@ function adbFixture() {
     runAdb: async (args, options = {}) => {
       calls.push(args);
       if (args[0] === 'shell' && args[1] === 'uiautomator') return { stdout: '' };
-      if (args[0] === 'exec-out' && args[1] === 'shell') return { stdout: Buffer.from(hierarchy) };
+      if (args[0] === 'exec-out' && args[1] === 'cat') return { stdout: Buffer.from(hierarchy) };
       if (args[0] === 'exec-out' && args[1] === 'screencap') return { stdout: png };
       if (args[0] === 'shell' && args[1] === 'wm') return { stdout: 'Physical size: 1080x2400\n' };
       return { stdout: options.binary ? Buffer.alloc(0) : '' };
@@ -30,6 +30,7 @@ test('ADB Phone Provider turns a fresh UI hierarchy into lease-bound refs and in
   assert.match(snapshot.hierarchy, /ref="@e1"/);
   assert.match(snapshot.hierarchy, /ref="@e2"/);
   assert.doesNotMatch(snapshot.hierarchy, /ref="@e3"/);
+  assert.deepEqual(fixture.calls[1], ['exec-out', 'cat', '/sdcard/koko-station-window.xml']);
   await provider.tap({ snapshotToken: snapshot.token, ref: '@e1' }, context);
   await assert.rejects(provider.tap({ snapshotToken: snapshot.token, ref: '@e1' }, context), /stale/);
   assert.deepEqual(fixture.calls[2], ['shell', 'input', 'tap', '210', '140']);

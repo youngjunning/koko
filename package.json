@@ -30,6 +30,7 @@
     "test:workstation": "node --test test/*.test.mjs",
     "test:phone-live": "node scripts/phone-live-smoke.mjs",
     "test:phone-visual-live": "node scripts/phone-visual-smoke.mjs",
+    "test:phone-transport-diagnostic": "node scripts/redmi-transport-diagnostic.mjs",
     "test:phone-location-permission": "node scripts/phone-location-permission.mjs",
     "start": "pnpm run build:app && pnpm --filter @joyally/koko-app demo",
     "changeset": "changeset",

@@ -1,4 +1,5 @@
 import { createAdbPhoneProvider } from '../src/phone/adb-phone-provider.mjs';
+import { createAdbLocationPermissionHost } from '../src/phone/adb-location-permission.mjs';
 import { packageNameFromHierarchy, phoneEvidenceSource, resolvePhoneDeviceKind } from '../src/phone/evidence.mjs';
 
 const deviceId = process.env.KOKO_PHONE_DEVICE?.trim();
@@ -10,6 +11,13 @@ const adbPath = process.env.KOKO_ADB_PATH?.trim() || 'adb';
 const appId = process.env.KOKO_PHONE_APP?.trim();
 const deviceKind = resolvePhoneDeviceKind(process.env.KOKO_PHONE_DEVICE_KIND);
 const provider = createAdbPhoneProvider({ deviceId, adbPath });
+const checkLocation = process.env.KOKO_PHONE_CHECK_LOCATION === 'true';
+const grantLocation = process.env.KOKO_PHONE_GRANT_LOCATION === 'true';
+if (checkLocation && !appId) throw new Error('KOKO_PHONE_APP is required when KOKO_PHONE_CHECK_LOCATION=true.');
+const locationHost = checkLocation ? createAdbLocationPermissionHost({ deviceId, adbPath }) : undefined;
+const locationPermission = checkLocation
+  ? await locationHost.prepare({ packages: [appId], grant: grantLocation })
+  : undefined;
 const lease = {
   leaseId: process.env.KOKO_PHONE_LEASE_ID?.trim() || `live-${deviceId}`,
   deviceId,
@@ -31,6 +39,7 @@ console.log(JSON.stringify({
   provider: provider.id,
   deviceId,
   ...(appId ? { appId } : {}),
+  ...(locationPermission ? { locationPermission } : {}),
   packageName,
   ...(appId ? { appIdMatches: packageName === appId } : {}),
   actionableRefs,

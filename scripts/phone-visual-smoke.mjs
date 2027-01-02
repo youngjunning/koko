@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { createVisualPhoneRuntime } from '@joyally/agent-phone';
 import { createAdbPhoneProvider } from '../src/phone/adb-phone-provider.mjs';
 import { createAdbVisualPhoneProvider } from '../src/phone/adb-visual-phone-provider.mjs';
+import { createAdbLocationPermissionHost } from '../src/phone/adb-location-permission.mjs';
 import { packageNameFromHierarchy, phoneEvidenceSource, resolvePhoneDeviceKind } from '../src/phone/evidence.mjs';
 
 const deviceId = process.env.KOKO_PHONE_DEVICE?.trim();
@@ -20,6 +21,12 @@ const lease = {
   providerId: `adb:${deviceId}`,
 };
 const outputDir = process.env.KOKO_PHONE_OUTPUT_DIR?.trim();
+const checkLocation = process.env.KOKO_PHONE_CHECK_LOCATION === 'true';
+const grantLocation = process.env.KOKO_PHONE_GRANT_LOCATION === 'true';
+const locationHost = checkLocation ? createAdbLocationPermissionHost({ deviceId, adbPath }) : undefined;
+const locationPermission = checkLocation
+  ? await locationHost.prepare({ packages: [appId], grant: grantLocation })
+  : undefined;
 let operations = [];
 if (process.env.KOKO_PHONE_VISUAL_OPS?.trim()) {
   try { operations = JSON.parse(process.env.KOKO_PHONE_VISUAL_OPS); }
@@ -71,6 +78,7 @@ console.log(JSON.stringify({
   provider: visualProvider.id,
   deviceId,
   appId,
+  ...(locationPermission ? { locationPermission } : {}),
   packageName,
   appIdMatches: packageName === appId,
   initialWaitMs,

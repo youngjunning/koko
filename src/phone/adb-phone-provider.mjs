@@ -53,6 +53,10 @@ function encodeAndroidText(value) {
   return value.replace(/%/g, '%25').replace(/ /g, '%s');
 }
 
+function containsNonAscii(value) {
+  return [...value].some(character => character.codePointAt(0) > 0x7f);
+}
+
 function assertLease(context, deviceId) {
   if (!context?.lease?.leaseId || context.lease.deviceId !== deviceId)
     throw new Error('Phone Agent lease does not match the ADB device.');
@@ -93,6 +97,8 @@ export function createAdbPhoneProvider(options = {}) {
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   if (!deviceId || !Number.isInteger(timeoutMs) || timeoutMs < 100 || timeoutMs > 120_000)
     throw new Error('ADB Phone Provider requires a deviceId and a valid timeoutMs.');
+  if (options.inputText !== undefined && typeof options.inputText !== 'function')
+    throw new Error('ADB Phone Provider inputText must be a function when provided.');
 
   const runAdb = options.runAdb || ((args, { binary = false } = {}) => exec(adbPath, ['-s', deviceId, ...args], {
     encoding: binary ? 'buffer' : 'utf8',
@@ -162,7 +168,7 @@ export function createAdbPhoneProvider(options = {}) {
       await command(['shell', 'input', 'keyevent', '123'], context);
       await command(['shell', 'input', 'keyevent', '--longpress', '67'], context);
     }
-    await command(['shell', 'input', 'text', encodeAndroidText(input.text)], context);
+    await typeText(input.text, context);
     invalidate();
   }
 
@@ -173,6 +179,16 @@ export function createAdbPhoneProvider(options = {}) {
     await command(['shell', 'input', 'swipe', ...values.map(value => String(Math.round(value))),
       String(Math.max(100, Math.round(input.durationMs ?? 300)))], context);
     invalidate();
+  }
+
+  async function typeText(text, context) {
+    if (containsNonAscii(text)) {
+      if (!options.inputText)
+        throw new Error('ADB input text supports ASCII only on this device; configure the host inputText transport for Unicode.');
+      await options.inputText(text, context);
+      return;
+    }
+    await command(['shell', 'input', 'text', encodeAndroidText(text)], context);
   }
 
   return Object.freeze({
@@ -216,7 +232,7 @@ export function createAdbPhoneProvider(options = {}) {
         await command(['shell', 'input', 'keyevent', '123'], context);
         await command(['shell', 'input', 'keyevent', '--longpress', '67'], context);
       }
-      await command(['shell', 'input', 'text', encodeAndroidText(input.text)], context);
+      await typeText(input.text, context);
       invalidate();
       return { success: true };
     },

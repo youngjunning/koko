@@ -54,15 +54,39 @@ test('ADB Phone Provider supports typing, swiping, back and complete screenshots
   const provider = createAdbPhoneProvider({ deviceId: 'phone-1', runAdb: fixture.runAdb });
   const context = { lease };
   const snapshot = await provider.snapshot({}, context);
-  await provider.type({ snapshotToken: snapshot.token, ref: '@e2', text: '杭州 hotel', clear: true }, context);
+  await provider.type({ snapshotToken: snapshot.token, ref: '@e2', text: 'Hangzhou hotel', clear: true }, context);
   await provider.swipe({ direction: 'up' }, context);
   await provider.back(context);
   const screenshot = await provider.screenshot({}, context);
   assert.equal(screenshot.mimeType, 'image/png');
   assert.deepEqual(Buffer.from(screenshot.dataBase64, 'base64'), png);
   assert.ok(fixture.calls.some(args => args.join(' ') === 'shell -T screencap -p'));
-  assert.ok(fixture.calls.some(args => args.join(' ') === 'shell input text 杭州%shotel'));
+  assert.ok(fixture.calls.some(args => args.join(' ') === 'shell input text Hangzhou%shotel'));
   assert.ok(fixture.calls.some(args => args.join(' ') === 'shell input keyevent 4'));
+});
+
+test('ADB Phone Provider delegates non-ASCII text to the host transport', async () => {
+  const fixture = adbFixture();
+  const inputCalls = [];
+  const provider = createAdbPhoneProvider({
+    deviceId: 'phone-1',
+    runAdb: fixture.runAdb,
+    inputText: async (text, context) => inputCalls.push({ text, deviceId: context.lease.deviceId }),
+  });
+  const context = { lease };
+  const snapshot = await provider.snapshot({}, context);
+  await provider.type({ snapshotToken: snapshot.token, ref: '@e2', text: '杭州酒店' }, context);
+  assert.deepEqual(inputCalls, [{ text: '杭州酒店', deviceId: 'phone-1' }]);
+  assert.ok(!fixture.calls.some(args => args.includes('杭州酒店')));
+});
+
+test('ADB Phone Provider reports unsupported Unicode input before issuing a bad ADB command', async () => {
+  const fixture = adbFixture();
+  const provider = createAdbPhoneProvider({ deviceId: 'phone-1', runAdb: fixture.runAdb });
+  const context = { lease };
+  const snapshot = await provider.snapshot({}, context);
+  await assert.rejects(provider.type({ snapshotToken: snapshot.token, ref: '@e2', text: '杭州酒店' }, context), /ASCII only.*inputText/);
+  assert.ok(!fixture.calls.some(args => args.includes('杭州酒店')));
 });
 
 test('ADB Phone Provider rejects a truncated PNG before returning it to Phone Agent', async () => {
@@ -98,12 +122,12 @@ test('ADB visual Phone Provider reuses the lease and exposes coordinate actions 
   assert.deepEqual(visual.screenSize, { width: 1080, height: 2400 });
   const runtime = createVisualPhoneRuntime({ provider: visual });
   await runtime.execute({ action: 'tap', x: 500, y: 529 });
-  await runtime.execute({ action: 'input', x: 463, y: 250, text: '杭州酒店' });
+  await runtime.execute({ action: 'input', x: 463, y: 250, text: 'Hangzhou hotel' });
   await runtime.execute({ action: 'swipe', x: 500, y: 792, endX: 500, endY: 208 });
   const screenshot = await runtime.observe();
   assert.match(screenshot.dataUrl, /^data:image\/png;base64,/);
   assert.ok(fixture.calls.some(args => args.join(' ') === 'shell input tap 540 1270'));
-  assert.ok(fixture.calls.some(args => args.join(' ') === 'shell input text 杭州酒店'));
+  assert.ok(fixture.calls.some(args => args.join(' ') === 'shell input text Hangzhou%shotel'));
   assert.ok(fixture.calls.some(args => args.join(' ') === 'shell input swipe 540 1901 540 499 300'));
 });
 

@@ -6,10 +6,12 @@ const adbPath = process.env.KOKO_ADB_PATH?.trim() || 'adb';
 const deviceId = process.env.KOKO_PHONE_DEVICE?.trim() || 'c6fe3708';
 const repeat = Number(process.env.KOKO_REDMI_REPEAT?.trim() || 3);
 const timeoutMs = Number(process.env.KOKO_REDMI_TIMEOUT_MS?.trim() || 15_000);
+const waitMs = Number(process.env.KOKO_REDMI_WAIT_MS?.trim() || 0);
 const filePath = '/sdcard/koko-station-redmi-diagnostic.png';
 
 if (!Number.isInteger(repeat) || repeat < 1 || repeat > 20) throw new Error('KOKO_REDMI_REPEAT must be an integer between 1 and 20.');
 if (!Number.isInteger(timeoutMs) || timeoutMs < 1_000 || timeoutMs > 120_000) throw new Error('KOKO_REDMI_TIMEOUT_MS must be an integer between 1000 and 120000.');
+if (!Number.isInteger(waitMs) || waitMs < 0 || waitMs > 3_600_000) throw new Error('KOKO_REDMI_WAIT_MS must be an integer between 0 and 3600000.');
 
 function bytes(value) {
   if (value === undefined || value === null) return Buffer.alloc(0);
@@ -78,6 +80,26 @@ async function state() {
   };
 }
 
+async function listedDevice() {
+  try {
+    const result = await execFileAsync(adbPath, ['devices', '-l'], { encoding: 'utf8', timeout: timeoutMs, maxBuffer: 1024 * 1024 });
+    return result.stdout.split(/\r?\n/).some(line => new RegExp(`^${deviceId.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s+device(?:\\s|$)`).test(line));
+  } catch {
+    return false;
+  }
+}
+
+async function waitForListedDevice() {
+  if (waitMs === 0 || await listedDevice()) return { waitedMs: 0, appeared: await listedDevice() };
+  const started = Date.now();
+  const deadline = started + waitMs;
+  while (Date.now() < deadline) {
+    if (await listedDevice()) return { waitedMs: Date.now() - started, appeared: true };
+    await new Promise(resolve => setTimeout(resolve, 500));
+  }
+  return { waitedMs: Date.now() - started, appeared: false };
+}
+
 async function decodeH264(input) {
   return new Promise((resolve) => {
     const child = spawn(process.env.KOKO_FFMPEG_PATH?.trim() || 'ffmpeg', [
@@ -144,6 +166,7 @@ async function capture(method) {
 }
 
 const methods = ['exec-out-screencap', 'device-file-readback', 'shell-no-pty', 'base64-screencap', 'screenrecord-h264'];
+const wait = await waitForListedDevice();
 const metadata = {};
 for (const [key, args] of Object.entries({
   model: ['shell', 'getprop', 'ro.product.model'],
@@ -165,6 +188,8 @@ const report = {
   deviceId,
   repeat,
   timeoutMs,
+  waitMs,
+  wait,
   metadata,
   initialState: await state(),
   results,

@@ -107,7 +107,7 @@ Worker 可通过 `KOKO_PHONE_PROVIDER=adb` 显式声明 `phone-host.adb.v1` 能�
 
 自绘界面可以用 `KOKO_PHONE_DEVICE=emulator-5554 KOKO_PHONE_DEVICE_KIND=emulator KOKO_PHONE_APP=com.taobao.trip KOKO_PHONE_VISUAL_OPS='[{"action":"tap","x":500,"y":529},{"action":"input","x":463,"y":250,"text":"Hangzhou hotel"}]' KOKO_PHONE_OUTPUT_DIR=/tmp/koko-visual pnpm test:phone-visual-live` 复现。脚本默认在打开 App 后等待 2 秒，避免冷启动画面吞掉第一击，可用 `KOKO_PHONE_INITIAL_WAIT_MS=0..3000` 调整。坐标使用 0 到 1000 的归一化屏幕坐标，脚本会保存动作前后完整 PNG，并输出设备来源、设备、请求 App、实际前台包名、匹配结果、操作数和截图字节数。对 Redmi 等 USB 截图容易断链的设备，可在同一命令前增加 `KOKO_PHONE_SCREENRECORD=1`，必要时用 `KOKO_FFMPEG_PATH=/path/to/ffmpeg` 指定解码器。设置 `KOKO_PHONE_CHECK_LOCATION=true` 可把定位权限回执加入同一份视觉 smoke 输出，`KOKO_PHONE_GRANT_LOCATION=true` 才会授予权限。Android 15 的 ADB 默认输入通道只保证 ASCII。宿主需要输入中文时，在 `createAdbPhoneProvider` 注入 `inputText(text, context)`，接入剪贴板、ADB Keyboard 或其他已授权输入通道。没有注入时 Provider 会在发出坏命令前返回明确错误。真实业务走查仍需由上层负责授权、业务断言和脱敏。
 
-Redmi 截图传输异常可以用 `KOKO_PHONE_DEVICE=c6fe3708 KOKO_REDMI_REPEAT=3 pnpm test:phone-transport-diagnostic` 做矩阵诊断。它按同一顺序测试 `exec-out screencap -p`、设备端文件写入后 `exec-out cat`、`shell -T screencap -p`、Base64 `screencap` 和 1 秒 H.264 `screenrecord`，每次记录 `get-state` 前后状态、退出码、耗时、完整 PNG 和画面尺寸。没有完整帧时命令返回非零退出码。该诊断只判断设备与传输链路，不生成酒店业务结论。
+Redmi 截图传输异常可以用 `KOKO_PHONE_DEVICE=c6fe3708 KOKO_REDMI_REPEAT=3 pnpm test:phone-transport-diagnostic` 做矩阵诊断。它按同一顺序测试 `exec-out screencap -p`、设备端文件写入后 `exec-out cat`、`shell -T screencap -p`、Base64 `screencap` 和 1 秒 H.264 `screenrecord`，每次记录 `get-state` 前后状态、退出码、耗时、完整 PNG 和画面尺寸。没有完整帧时命令返回非零退出码。需要先启动命令再连接手机时，增加 `KOKO_REDMI_WAIT_MS=600000`，设备出现在 ADB 后会自动开始矩阵。该诊断只判断设备与传输链路，不生成酒店业务结论。
 
 最小任务绑定如下。`complete` 应连接你的模型客户端，租约必须由上层工位服务签发，不能从设备序列号临时拼接。
 

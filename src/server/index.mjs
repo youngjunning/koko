@@ -39,17 +39,21 @@ function parseMetrics(message) {
 }
 
 function validRegistration(message, compare) {
+  const capabilities = message.capabilities;
+  const allowedCapabilities = new Set(['compare.v1', 'phone-host.adb.v1']);
+  const validCapabilities = Array.isArray(capabilities) && new Set(capabilities).size === capabilities.length &&
+    capabilities.every(value => allowedCapabilities.has(value)) && (compare
+      ? capabilities.includes('compare.v1')
+      : !capabilities.includes('compare.v1'));
   return message.type === 'worker.register' && message.protocolVersion === '1.0' &&
     typeof message.workerVersion === 'string' && /^[a-zA-Z0-9.+-]{1,64}$/.test(message.workerVersion) &&
-    message.capacity === 0 && Array.isArray(message.capabilities) && (compare
-      ? message.capabilities.length === 1 && message.capabilities[0] === 'compare.v1'
-      : message.capabilities.length === 0);
+    message.capacity === 0 && validCapabilities;
 }
 
 export function createHub({ tls, config, heartbeatTimeout = 45_000, webHandler, compare = false }) {
   const { auth, viewer } = credentials(config);
   const stations = new Map(Array.from(auth.keys(), id => [id, {
-    workerId: id, status: 'offline', workerVersion: null, lastHeartbeat: null, metrics: null,
+    workerId: id, status: 'offline', workerVersion: null, capabilities: [], lastHeartbeat: null, metrics: null,
   }]));
   const connections = new Map();
   const snapshot = () => [...stations.values()];
@@ -145,6 +149,7 @@ export function createHub({ tls, config, heartbeatTimeout = 45_000, webHandler, 
           registered = true;
           station.status = 'registered';
           station.workerVersion = message.workerVersion;
+          station.capabilities = [...message.capabilities];
           station.metrics = null;
         } else {
           if (connections.get(id) !== peer) throw new Error('Stale connection');

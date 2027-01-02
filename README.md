@@ -93,6 +93,8 @@ flowchart TB
 
 `src/phone-agent.mjs` 只把租约、Provider 和模型回调交给 `@joyally/agent-phone`。这样 Koko Station 保留设备执行边界，Phone Agent 保留模型工具循环和证据约束。当前 Worker 心跳仍是观察入口，真实任务会话需要由上层工位服务显式创建。
 
+Worker 可通过 `KOKO_PHONE_PROVIDER=adb` 显式声明 `phone-host.adb.v1` 能力。工位 API 和控制台只显示这个只读能力声明，不把它解释成已连接设备、已取得租约或已完成业务任务。
+
 最小任务绑定如下。`complete` 应连接你的模型客户端，租约必须由上层工位服务签发，不能从设备序列号临时拼接。
 
 ```js

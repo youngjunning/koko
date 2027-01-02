@@ -64,6 +64,7 @@ test('Worker authenticates, registers, reports zero capacity and reconnects', { 
       KOKO_WORKER_ID: 'ubuntu-probe',
       KOKO_TOKEN_FILE: tls.tokenFile,
       KOKO_ADB_PATH: '',
+      KOKO_PHONE_PROVIDER: 'adb',
     },
   });
   t.after(() => worker.kill());
@@ -82,7 +83,7 @@ test('Worker authenticates, registers, reports zero capacity and reconnects', { 
     ['worker.register', 'ubuntu-probe'], ['worker.heartbeat', 'ubuntu-probe'],
   ]);
   assert.equal(messages[0].capacity, 0);
-  assert.deepEqual(messages[0].capabilities, []);
+  assert.deepEqual(messages[0].capabilities, ['phone-host.adb.v1']);
   assert.equal(messages[1].metrics.connectedDevices, null);
   assert.doesNotMatch(output.join(''), /fixture-worker|127\.0\.0\.1/);
 });

@@ -6,6 +6,7 @@ type Worker = {
   workerId: string;
   workerVersion: string | null;
   status: 'registered' | 'online' | 'offline';
+  capabilities: string[];
   connectedDevices: number | null;
   lastHeartbeat: number | null;
 };
@@ -13,6 +14,7 @@ type Snapshot = { state: 'ready'; workers: Worker[] } | { state: 'unconfigured' 
 type Reply = { success: true; data: Snapshot } | { success: false; errorMessage: string };
 type Status = Snapshot | { state: 'loading' } | { state: 'error'; message: string };
 const statusLabels = { online: '在线', registered: '等待心跳', offline: '离线' } as const;
+const capabilityLabels: Record<string, string> = { 'phone-host.adb.v1': 'Phone Agent ADB 宿主', 'compare.v1': '比较 Worker' };
 const date = new Intl.DateTimeFormat('zh-CN', {
   dateStyle: 'medium', timeStyle: 'medium', timeZone: 'Asia/Shanghai',
 });
@@ -76,13 +78,14 @@ export function StationsConsole() {
           <div className="stations-table-wrap" tabIndex={0} role="region" aria-labelledby="stations-workers">
             <table className="stations-table">
               <thead><tr>
-                <th scope="col">工位</th><th scope="col">状态</th><th scope="col">已连接设备</th>
+                <th scope="col">工位</th><th scope="col">状态</th><th scope="col">能力</th><th scope="col">已连接设备</th>
                 <th scope="col">Worker 版本</th><th scope="col">最近心跳（北京时间）</th>
               </tr></thead>
               <tbody>{workers.map(worker => (
                 <tr key={worker.workerId}>
                   <th scope="row">{worker.workerId}</th>
                   <td><span className="stations-status" data-state={worker.status}>{statusLabels[worker.status]}</span></td>
+                  <td>{worker.capabilities.map(value => capabilityLabels[value] ?? value).join('、') || '—'}</td>
                   <td>{worker.connectedDevices ?? (worker.status === 'online' ? '未上报' : '—')}</td><td>{worker.workerVersion ?? '—'}</td>
                   <td>{worker.lastHeartbeat === null ? '—' : <time dateTime={new Date(worker.lastHeartbeat).toISOString()}>{date.format(worker.lastHeartbeat)}</time>}</td>
                 </tr>

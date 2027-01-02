@@ -212,7 +212,18 @@ test('the Next.js console and aligned snapshot use viewer authorization', async 
   const { data } = JSON.parse((await read('/api/stations')).body);
   assert.equal(data.state, 'ready');
   assert.deepEqual(data.workers[0], {
-    workerId: 'alpha', status: 'online', workerVersion: '0.1.0',
+    workerId: 'alpha', status: 'online', workerVersion: '0.1.0', capabilities: [],
     lastHeartbeat: station.lastHeartbeat, connectedDevices: 2,
   });
+});
+
+test('station API surfaces an explicitly advertised Phone Agent host capability', async t => {
+  const { read, connect, until } = await setup(t, 45_000);
+  const peer = connect();
+  await once(peer, 'open');
+  peer.send(JSON.stringify({ ...registration, capabilities: ['phone-host.adb.v1'] }));
+  peer.send(JSON.stringify(heartbeat));
+  await until('online');
+  const { data } = JSON.parse((await read('/api/stations')).body);
+  assert.deepEqual(data.workers[0].capabilities, ['phone-host.adb.v1']);
 });

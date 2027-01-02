@@ -33,7 +33,12 @@ function configuration(env) {
     throw new Error('Set a Worker bearer credential using KOKO_TOKEN_FILE or KOKO_WORKSTATION_TOKEN');
   }
 
-  return { server, workerId, credential, adbPath: env.KOKO_ADB_PATH?.trim() };
+  const phoneProvider = env.KOKO_PHONE_PROVIDER?.trim();
+  if (phoneProvider && phoneProvider !== 'adb') throw new Error('KOKO_PHONE_PROVIDER must be adb when set');
+  return {
+    server, workerId, credential, adbPath: env.KOKO_ADB_PATH?.trim(),
+    capabilities: phoneProvider ? ['phone-host.adb.v1'] : [],
+  };
 }
 
 async function main() {
@@ -48,7 +53,7 @@ async function main() {
       'Worker:\n' +
       'Set KOKO_SERVER to your full WSS endpoint and KOKO_WORKER_ID to your workstation ID.\n' +
       'Set KOKO_TOKEN_FILE or KOKO_WORKSTATION_TOKEN to supply the Worker credential.\n' +
-      'Optionally set KOKO_ADB_PATH to count connected Android devices.');
+      'Optionally set KOKO_ADB_PATH to count connected Android devices. Set KOKO_PHONE_PROVIDER=adb to advertise the read-only Phone Agent ADB host capability.');
     return;
   }
   if (args.length === 1 && args[0] === '--version') {

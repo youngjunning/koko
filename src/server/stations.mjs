@@ -1,6 +1,6 @@
 export function sendStations(res, workers) {
-  const snapshot = workers.map(({ metrics, workerId, status, workerVersion, lastHeartbeat }) => ({
-    workerId, status, workerVersion, lastHeartbeat,
+  const snapshot = workers.map(({ metrics, workerId, status, workerVersion, capabilities, lastHeartbeat }) => ({
+    workerId, status, workerVersion, capabilities, lastHeartbeat,
     connectedDevices: status === 'online' ? metrics?.connectedDevices ?? null : null,
   }));
   return res.writeHead(200, {

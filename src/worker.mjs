@@ -9,6 +9,7 @@ const HEARTBEAT_INTERVAL_MS = 15_000;
 const INITIAL_RETRY_MS = 1_000;
 const MAX_RETRY_MS = 30_000;
 const ADB_TIMEOUT_MS = 2_000;
+const SUPPORTED_CAPABILITIES = new Set(['compare.v1', 'phone-host.adb.v1']);
 
 function cpuUsage() {
   let idle = 0;
@@ -47,7 +48,12 @@ async function countAndroidDevices(adbPath) {
   }
 }
 
-export function startWorker({ server, workerId, credential, version, adbPath, compare }, { info, fail }) {
+export function startWorker({ server, workerId, credential, version, adbPath, compare, capabilities = [] }, { info, fail }) {
+  if (!Array.isArray(capabilities) || capabilities.some(value => !SUPPORTED_CAPABILITIES.has(value)) ||
+      new Set(capabilities).size !== capabilities.length || (compare && capabilities.includes('compare.v1'))) {
+    throw new Error('Invalid Worker capabilities');
+  }
+  const advertisedCapabilities = Object.freeze([...(compare ? ['compare.v1'] : []), ...capabilities]);
   let stopped = false;
   let currentSocket;
   let retry;
@@ -118,7 +124,7 @@ export function startWorker({ server, workerId, credential, version, adbPath, co
         workerId,
         workerVersion: version,
         capacity: 0,
-        capabilities: compare ? ['compare.v1'] : [],
+        capabilities: advertisedCapabilities,
       }));
       info('WSS connected. Worker registration sent.');
       sendHeartbeat();

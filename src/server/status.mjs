@@ -1,11 +1,13 @@
 const labels = { online: '在线', registered: '等待心跳', offline: '离线' };
+const capabilityLabels = { 'phone-host.adb.v1': 'Phone Agent ADB 宿主', 'compare.v1': '比较 Worker' };
 
-function stationRow({ workerId, status, metrics, workerVersion, lastHeartbeat }) {
+function stationRow({ workerId, status, metrics, capabilities = [], workerVersion, lastHeartbeat }) {
   // IDs and versions are limited to ASCII identifiers at configuration and registration.
   const time = lastHeartbeat === null ? '尚未收到' : new Date(lastHeartbeat).toISOString().slice(0, 19).replace('T', ' ');
   return `<tr>
     <th scope="row">${workerId}<small>${workerVersion ? 'v' + workerVersion : '尚未注册'}</small></th>
     <td data-label="状态"><span class="${status}">${labels[status]}</span></td>
+    <td data-label="能力">${capabilities.map(value => capabilityLabels[value] ?? value).join('、') || '—'}</td>
     <td data-label="Android 连接数">${metrics?.connectedDevices ?? (status === 'online' ? '未上报' : '—')}</td>
     <td data-label="CPU">${metrics ? metrics.cpu + '%' : '—'}</td>
     <td data-label="内存">${metrics ? metrics.memory + '%' : '—'}</td>
@@ -55,7 +57,7 @@ td:before{content:attr(data-label);color:#53647e;font-size:13px}}
 <header><b>Koko Station · 小可工位</b><small>每 10 秒自动刷新</small></header>
 <section><h1>工位状态</h1><div>在线 <strong>${online.length} / ${workers.length}</strong>　Android 连接数 <strong>${devices}</strong></div></section>
 <table aria-label="工位列表">
-<thead><tr><th>工位 / 版本</th><th>状态</th><th>Android 连接数</th><th>CPU</th><th>内存</th><th>最近心跳 UTC</th></tr></thead>
+<thead><tr><th>工位 / 版本</th><th>状态</th><th>能力</th><th>Android 连接数</th><th>CPU</th><th>内存</th><th>最近心跳 UTC</th></tr></thead>
 <tbody>${workers.map(stationRow).join('')}</tbody></table>
 <p>连接数来自在线工位的 ADB 上报，包含真机和模拟器。有在线工位未上报时不显示合计。设备连接后仍需单独确认是否可用。</p>
 </main></html>`;

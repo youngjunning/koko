@@ -85,7 +85,13 @@ flowchart TB
 
 `pnpm start` 在本机启动 Server 和 Worker，生产模式由同一个 HTTPS 应用提供控制台、状态 API 和 WSS 入口。Worker 上报的 Android 连接数仅供观察，可调度容量当前为 0。
 
-目标任务先从 Android 真机跑通领用、操作、独立核验和归还。Phone Agent 包已提供任务循环与设备适配契约，接入工位会话待验收。Browser Agent 可经 `agent-browser` 操作自己的浏览器宿主。Desktop 执行仍在规划，候选驱动为 [`agent-desktop`](https://github.com/vercel-labs/agent-desktop) 和 [Cua Driver](https://github.com/trycua/cua)。
+目标任务先从 Android 真机跑通领用、操作、独立核验和归还。Koko Station 现在提供 `createAdbPhoneProvider` 和 `createStationPhoneAgent`，把 ADB 设备接入已发布的 `@joyally/agent-phone` 任务循环。宿主必须显式提供匹配设备的租约和模型 `complete` 回调，Worker 不会自行启动模型或把设备状态冒充业务完成。Browser Agent 可经 `agent-browser` 操作自己的浏览器宿主。Desktop 执行仍在规划，候选驱动为 [`agent-desktop`](https://github.com/vercel-labs/agent-desktop) 和 [Cua Driver](https://github.com/trycua/cua)。
+
+### Phone Agent 宿主接入
+
+`src/phone/adb-phone-provider.mjs` 是轻量 ADB 适配器。它负责打开 App、读取带 `@e1` 引用的 UI 层级、点击、普通文本输入、滑动、系统返回和 PNG 截图。每个动作都核对 `PhoneDeviceLease.deviceId`，层级动作只接受最近一次快照的引用，动作后会使旧引用失效。它不会解析酒店业务、推断价格或绕过系统权限。
+
+`src/phone-agent.mjs` 只把租约、Provider 和模型回调交给 `@joyally/agent-phone`。这样 Koko Station 保留设备执行边界，Phone Agent 保留模型工具循环和证据约束。当前 Worker 心跳仍是观察入口，真实任务会话需要由上层工位服务显式创建。
 
 ## 部署自己的工位
 
@@ -168,6 +174,7 @@ pnpm test
 | 通用包 | 用途 |
 | --- | --- |
 | [`@joyally/agent-phone`](https://github.com/youngjunning/joyally/tree/main/packages/agent-phone) | 手机任务循环、设备 Provider 契约和视觉操作。 |
+| `src/phone/adb-phone-provider.mjs` | Koko Station 的租约校验 ADB Provider，供 Phone Agent 宿主接入。 |
 | [`@joyally/aliyun-cloud-phone`](https://github.com/youngjunning/joyally/tree/main/packages/aliyun-cloud-phone) | 阿里云无影云手机的会话、设备领取和释放。 |
 | [`@joyally/agent-browser`](https://github.com/youngjunning/joyally/tree/main/packages/agent-browser) | Node.js 浏览器 Agent、浏览器适配器和 `koko-browser` 命令。 |
 | [`@joyally/agent-browser-extension`](https://github.com/youngjunning/joyally/tree/main/packages/agent-browser-extension) | Chrome MV3 Agent、页面消息和 DOM 操作。 |

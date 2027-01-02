@@ -1,0 +1,74 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { createStationPhoneAgent } from '../src/phone-agent.mjs';
+import { createAdbPhoneProvider } from '../src/phone/adb-phone-provider.mjs';
+
+const lease = { leaseId: 'lease-1', deviceId: 'phone-1', providerId: 'adb:phone-1' };
+const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYGBgAAAABQABpfZFQAAAAABJRU5ErkJggg==', 'base64');
+const hierarchy = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><hierarchy><node class="android.widget.FrameLayout" bounds="[0,0][1080,2400]"><node text="杭州" clickable="true" bounds="[20,100][400,180]"/><node class="android.widget.EditText" editable="true" resource-id="search" bounds="[20,200][800,280]"/></node></hierarchy>';
+
+function adbFixture() {
+  const calls = [];
+  return {
+    calls,
+    runAdb: async (args, options = {}) => {
+      calls.push(args);
+      if (args[0] === 'shell' && args[1] === 'uiautomator') return { stdout: '' };
+      if (args[0] === 'exec-out' && args[1] === 'shell') return { stdout: Buffer.from(hierarchy) };
+      if (args[0] === 'exec-out' && args[1] === 'screencap') return { stdout: png };
+      if (args[0] === 'shell' && args[1] === 'wm') return { stdout: 'Physical size: 1080x2400\n' };
+      return { stdout: options.binary ? Buffer.alloc(0) : '' };
+    },
+  };
+}
+
+test('ADB Phone Provider turns a fresh UI hierarchy into lease-bound refs and invalidates them after actions', async () => {
+  const fixture = adbFixture();
+  const provider = createAdbPhoneProvider({ deviceId: 'phone-1', runAdb: fixture.runAdb });
+  const context = { lease };
+  const snapshot = await provider.snapshot({}, context);
+  assert.match(snapshot.hierarchy, /ref="@e1"/);
+  assert.match(snapshot.hierarchy, /ref="@e2"/);
+  await provider.tap({ snapshotToken: snapshot.token, ref: '@e1' }, context);
+  await assert.rejects(provider.tap({ snapshotToken: snapshot.token, ref: '@e1' }, context), /stale/);
+  assert.deepEqual(fixture.calls[2], ['shell', 'input', 'tap', '210', '140']);
+});
+
+test('ADB Phone Provider supports typing, swiping, back and complete screenshots under the same lease', async () => {
+  const fixture = adbFixture();
+  const provider = createAdbPhoneProvider({ deviceId: 'phone-1', runAdb: fixture.runAdb });
+  const context = { lease };
+  const snapshot = await provider.snapshot({}, context);
+  await provider.type({ snapshotToken: snapshot.token, ref: '@e2', text: '杭州 hotel', clear: true }, context);
+  await provider.swipe({ direction: 'up' }, context);
+  await provider.back(context);
+  const screenshot = await provider.screenshot({}, context);
+  assert.equal(screenshot.mimeType, 'image/png');
+  assert.deepEqual(Buffer.from(screenshot.dataBase64, 'base64'), png);
+  assert.ok(fixture.calls.some(args => args.join(' ') === 'shell input text 杭州%shotel'));
+  assert.ok(fixture.calls.some(args => args.join(' ') === 'shell input keyevent 4'));
+});
+
+test('ADB Phone Provider refuses a lease for another device before executing a command', async () => {
+  const fixture = adbFixture();
+  const provider = createAdbPhoneProvider({ deviceId: 'phone-1', runAdb: fixture.runAdb });
+  await assert.rejects(provider.screenshot({}, { lease: { ...lease, deviceId: 'phone-2' } }), /does not match/);
+  assert.equal(fixture.calls.length, 0);
+});
+
+test('Koko Station binds the published Phone Agent runtime without adding a second task loop', async () => {
+  let turns = 0;
+  const fixture = adbFixture();
+  const provider = createAdbPhoneProvider({ deviceId: 'phone-1', runAdb: fixture.runAdb });
+  const runtime = createStationPhoneAgent({
+    instructions: 'Use the phone tools.', lease,
+    provider,
+    complete: async request => ++turns === 1
+      ? { message: { tool_calls: [{ id: 'snapshot-1', function: { name: 'phone_snapshot', arguments: '{}' } }] } }
+      : { message: { content: JSON.parse(request.messages.at(-1).content).token ? '已读取手机界面。' : '读取失败。' } },
+  });
+  const result = await runtime.generate('读取当前手机界面。');
+  assert.equal(result.text, '已读取手机界面。');
+  assert.equal(turns, 2);
+});
+

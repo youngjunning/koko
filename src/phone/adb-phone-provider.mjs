@@ -1,0 +1,181 @@
+import { randomUUID } from 'node:crypto';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+
+const exec = promisify(execFile);
+const DEFAULT_TIMEOUT_MS = 10_000;
+const UI_DUMP_PATH = '/sdcard/koko-station-window.xml';
+
+function outputText(value) {
+  return Buffer.isBuffer(value) ? value.toString('utf8') : String(value ?? '');
+}
+
+function parseBounds(value) {
+  const match = /^\[(\d+),(\d+)\]\[(\d+),(\d+)\]$/.exec(value ?? '');
+  if (!match) return undefined;
+  const [, left, top, right, bottom] = match.map(Number);
+  if (right <= left || bottom <= top) return undefined;
+  return { left, top, right, bottom };
+}
+
+function attribute(source, name) {
+  const match = new RegExp(`\\b${name}="([^"]*)"`).exec(source);
+  return match?.[1] ?? '';
+}
+
+function usefulNode(source) {
+  return !!parseBounds(attribute(source, 'bounds')) && (
+    attribute(source, 'clickable') === 'true' ||
+    attribute(source, 'focusable') === 'true' ||
+    attribute(source, 'focused') === 'true' ||
+    attribute(source, 'text') ||
+    attribute(source, 'content-desc') ||
+    attribute(source, 'resource-id')
+  );
+}
+
+function decorateHierarchy(xml) {
+  const refs = new Map();
+  let sequence = 0;
+  const hierarchy = xml.replace(/<node\b([^>]*?)(\/?)>/g, (whole, source, closing) => {
+    if (!usefulNode(source)) return whole;
+    const ref = '@e' + (++sequence);
+    refs.set(ref, {
+      bounds: parseBounds(attribute(source, 'bounds')),
+      editable: attribute(source, 'class').endsWith('EditText') || attribute(source, 'editable') === 'true',
+    });
+    return `<node ref="${ref}"${source}${closing}>`;
+  });
+  if (!sequence) throw new Error('ADB UI hierarchy contains no actionable nodes.');
+  return { hierarchy, refs };
+}
+
+function encodeAndroidText(value) {
+  return value.replace(/%/g, '%25').replace(/ /g, '%s');
+}
+
+function assertLease(context, deviceId) {
+  if (!context?.lease?.leaseId || context.lease.deviceId !== deviceId)
+    throw new Error('Phone Agent lease does not match the ADB device.');
+  context.signal?.throwIfAborted();
+}
+
+function parseScreenSize(value) {
+  const matches = [...value.matchAll(/(?:Physical|Override) size:\s*(\d+)x(\d+)/g)];
+  const match = matches.at(-1);
+  if (!match) throw new Error('ADB did not report a valid screen size.');
+  return { width: Number(match[1]), height: Number(match[2]) };
+}
+
+/**
+ * A deliberately small ADB host adapter for @joyally/agent-phone.
+ * It owns transport details and snapshot ref storage. It does not choose tasks,
+ * infer business success, or bypass the Phone Agent lease.
+ */
+export function createAdbPhoneProvider(options = {}) {
+  const adbPath = options.adbPath?.trim() || 'adb';
+  const deviceId = options.deviceId?.trim();
+  const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+  if (!deviceId || !Number.isInteger(timeoutMs) || timeoutMs < 100 || timeoutMs > 120_000)
+    throw new Error('ADB Phone Provider requires a deviceId and a valid timeoutMs.');
+
+  const runAdb = options.runAdb || ((args, { binary = false } = {}) => exec(adbPath, ['-s', deviceId, ...args], {
+    encoding: binary ? 'buffer' : 'utf8',
+    timeout: timeoutMs,
+    maxBuffer: 8 * 1024 * 1024,
+    killSignal: 'SIGKILL',
+  }));
+  let current;
+  let screenSize;
+
+  async function command(args, context, options = {}) {
+    assertLease(context, deviceId);
+    const result = await runAdb(args, options);
+    context.signal?.throwIfAborted();
+    return result;
+  }
+
+  function currentRef(input, context) {
+    assertLease(context, deviceId);
+    if (!current || input.snapshotToken !== current.token)
+      throw new Error('Phone snapshot is stale; take a new snapshot.');
+    const ref = current.refs.get(input.ref);
+    if (!ref) throw new Error('Phone snapshot ref is unknown; take a new snapshot.');
+    return ref;
+  }
+
+  function invalidate() {
+    current = undefined;
+  }
+
+  return Object.freeze({
+    id: `adb:${deviceId}`,
+    async openApp(input, context) {
+      if (!/^[-A-Za-z0-9_.]+$/.test(input?.appId ?? '')) throw new Error('Phone appId is invalid.');
+      await command(['shell', 'monkey', '-p', input.appId, '-c', 'android.intent.category.LAUNCHER', '1'], context);
+      invalidate();
+      return { success: true, appId: input.appId };
+    },
+    async snapshot(_input, context) {
+      await command(['shell', 'uiautomator', 'dump', UI_DUMP_PATH], context);
+      const result = await command(['exec-out', 'shell', 'cat', UI_DUMP_PATH], context, { binary: true });
+      const xml = outputText(result.stdout).trim();
+      if (!xml.startsWith('<?xml') && !xml.startsWith('<hierarchy')) throw new Error('ADB returned an invalid UI hierarchy.');
+      const decorated = decorateHierarchy(xml);
+      const token = randomUUID();
+      current = { token, refs: decorated.refs };
+      return { token, hierarchy: decorated.hierarchy };
+    },
+    async tap(input, context) {
+      const ref = currentRef(input, context);
+      const x = Math.round((ref.bounds.left + ref.bounds.right) / 2);
+      const y = Math.round((ref.bounds.top + ref.bounds.bottom) / 2);
+      await command(['shell', 'input', 'tap', String(x), String(y)], context);
+      invalidate();
+      return { success: true };
+    },
+    async type(input, context) {
+      const ref = currentRef(input, context);
+      if (!ref.editable) throw new Error('Phone snapshot ref is not an editable field.');
+      if (typeof input.text !== 'string' || !input.text) throw new Error('Phone text is required.');
+      if (input.clear === true) {
+        await command(['shell', 'input', 'keyevent', '123'], context);
+        await command(['shell', 'input', 'keyevent', '--longpress', '67'], context);
+      }
+      await command(['shell', 'input', 'text', encodeAndroidText(input.text)], context);
+      invalidate();
+      return { success: true };
+    },
+    async swipe(input, context) {
+      const direction = input?.direction;
+      if (!['up', 'down', 'left', 'right'].includes(direction)) throw new Error('Phone swipe direction is invalid.');
+      if (!screenSize) {
+        const result = await command(['shell', 'wm', 'size'], context);
+        screenSize = parseScreenSize(outputText(result.stdout));
+      }
+      const { width, height } = screenSize;
+      const points = {
+        up: [width / 2, height * 0.8, width / 2, height * 0.2],
+        down: [width / 2, height * 0.2, width / 2, height * 0.8],
+        left: [width * 0.8, height / 2, width * 0.2, height / 2],
+        right: [width * 0.2, height / 2, width * 0.8, height / 2],
+      }[direction];
+      await command(['shell', 'input', 'swipe', ...points.map(value => String(Math.round(value))), '300'], context);
+      invalidate();
+      return { success: true };
+    },
+    async back(context) {
+      await command(['shell', 'input', 'keyevent', '4'], context);
+      invalidate();
+      return { success: true };
+    },
+    async screenshot(_input, context) {
+      const result = await command(['exec-out', 'screencap', '-p'], context, { binary: true });
+      const bytes = Buffer.isBuffer(result.stdout) ? result.stdout : Buffer.from(result.stdout);
+      if (bytes.length < 8 || bytes.subarray(0, 8).compare(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])) !== 0)
+        throw new Error('ADB returned an invalid PNG screenshot.');
+      return { mimeType: 'image/png', dataBase64: bytes.toString('base64') };
+    },
+  });
+}
+

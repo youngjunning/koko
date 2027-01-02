@@ -17,6 +17,7 @@
     "src/worker.mjs",
     "src/phone-agent.mjs",
     "src/phone/",
+    "scripts/",
     "src/server/"
   ],
   "engines": {
@@ -24,9 +25,10 @@
   },
   "scripts": {
     "build": "pnpm run build:workstation && pnpm run build:app",
-    "build:workstation": "node --check bin/koko.mjs && node --check src/worker.mjs && node --check src/phone-agent.mjs && node --check src/phone/adb-phone-provider.mjs && node --check src/server/index.mjs && node --check src/server/status.mjs && node --check src/server/setup.mjs && node --check src/server/compare.mjs && node --check src/server/compare-worker.mjs && node --check src/server/stations.mjs && node --check apps/stations/server.mjs",
+    "build:workstation": "node --check bin/koko.mjs && node --check src/worker.mjs && node --check src/phone-agent.mjs && node --check src/phone/adb-phone-provider.mjs && node --check scripts/phone-live-smoke.mjs && node --check src/server/index.mjs && node --check src/server/status.mjs && node --check src/server/setup.mjs && node --check src/server/compare.mjs && node --check src/server/compare-worker.mjs && node --check src/server/stations.mjs && node --check apps/stations/server.mjs",
     "test": "pnpm run test:workstation",
     "test:workstation": "node --test test/*.test.mjs",
+    "test:phone-live": "node scripts/phone-live-smoke.mjs",
     "start": "pnpm run build:app && pnpm --filter @joyally/koko-app demo",
     "changeset": "changeset",
     "changeset:version": "changeset version && pnpm install --lockfile-only",

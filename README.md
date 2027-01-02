@@ -95,6 +95,8 @@ flowchart TB
 
 Worker 可通过 `KOKO_PHONE_PROVIDER=adb` 显式声明 `phone-host.adb.v1` 能力。工位 API 和控制台只显示这个只读能力声明，不把它解释成已连接设备、已取得租约或已完成业务任务。
 
+可以用 `KOKO_PHONE_DEVICE=emulator-5554 KOKO_ADB_PATH=/path/to/adb pnpm test:phone-live` 做一次真实只读 smoke。命令只读取 UI 层级和完整截图，不点击、不输入、不打开应用，也不会替代租约或业务验收。
+
 最小任务绑定如下。`complete` 应连接你的模型客户端，租约必须由上层工位服务签发，不能从设备序列号临时拼接。
 
 ```js

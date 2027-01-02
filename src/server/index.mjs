@@ -31,10 +31,10 @@ function credentials(config) {
 
 function parseMetrics(message) {
   const { cpu, memory, connectedDevices, activeSessions } = message.metrics ?? {};
+  const validCount = connectedDevices === null || (Number.isSafeInteger(connectedDevices) && connectedDevices >= 0);
   const percent = value => Number.isInteger(value) && value >= 0 && value <= 100;
   if (message.type !== 'worker.heartbeat' || !Number.isSafeInteger(message.timestamp) ||
-      !percent(cpu) || !percent(memory) || !Number.isSafeInteger(connectedDevices) ||
-      connectedDevices < 0 || activeSessions !== 0) throw new Error('Invalid heartbeat');
+      !percent(cpu) || !percent(memory) || !validCount || activeSessions !== 0) throw new Error('Invalid heartbeat');
   return { cpu, memory, connectedDevices, activeSessions };
 }
 

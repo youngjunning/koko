@@ -83,12 +83,12 @@ test('Worker authenticates, registers, reports zero capacity and reconnects', { 
   ]);
   assert.equal(messages[0].capacity, 0);
   assert.deepEqual(messages[0].capabilities, []);
-  assert.equal(messages[1].metrics.connectedDevices, 0);
+  assert.equal(messages[1].metrics.connectedDevices, null);
   assert.doesNotMatch(output.join(''), /fixture-worker|127\.0\.0\.1/);
 });
 
-test('Worker counts connected Android devices without reporting serials or granting capacity', {
-  timeout: 10_000,
+test('Worker distinguishes zero devices from failed reads without reporting serials or granting capacity', {
+  timeout: 20_000,
   skip: process.platform === 'win32' ? 'The fixture uses a POSIX executable script' : false,
 }, async t => {
   const tls = ephemeralTls(t);
@@ -113,6 +113,12 @@ test('Worker counts connected Android devices without reporting serials or grant
         if (message.type !== 'worker.heartbeat') return;
         heartbeats.push(message);
         if (heartbeats.length === 1) {
+          writeFileSync(adbPath, '#!/usr/bin/env node\nconsole.log("List of devices attached");\n');
+          peer.terminate();
+        } else if (heartbeats.length === 2) {
+          writeFileSync(adbPath, '#!/usr/bin/env node\nconsole.log("unexpected output");\n');
+          peer.terminate();
+        } else if (heartbeats.length === 3) {
           writeFileSync(adbPath, '#!/usr/bin/env node\nprocess.exit(1);\n');
           peer.terminate();
         } else {
@@ -144,8 +150,8 @@ test('Worker counts connected Android devices without reporting serials or grant
   await Promise.race([completed, exit.then(() => { throw new Error('Worker exited before reporting devices'); })]);
   worker.kill('SIGTERM');
   assert.deepEqual(await exit, [0, null]);
-  assert.deepEqual(capacities, [0, 0]);
-  assert.deepEqual(heartbeats.map(heartbeat => heartbeat.metrics.connectedDevices), [2, 0]);
+  assert.deepEqual(capacities, [0, 0, 0, 0]);
+  assert.deepEqual(heartbeats.map(heartbeat => heartbeat.metrics.connectedDevices), [2, 0, null, null]);
   assert.doesNotMatch(JSON.stringify(heartbeats), /fixture-(phone|emulator|offline|locked)/);
 });
 

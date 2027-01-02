@@ -149,7 +149,7 @@ curl --user viewer https://127.0.0.1:8443/api/workers
 
 - Worker 使用专属 Bearer 凭证连接 `/worker`，注册后发送心跳。服务收到第一条有效心跳后将状态从 `registered` 更新为 `online`。
 - 断开连接或 45 秒未收到心跳时工位转为 `offline`，清除指标，保留最近心跳的服务端接收时间。状态存放在内存中，重启后由 Worker 自动重连恢复。凭证被拒绝后需修正配置并重新启动 Worker。
-- 连接数仅统计 `adb devices` 中处于 `device` 状态的条目，不发送设备序列号。未配置 ADB、超时或执行失败时均上报 0。可调度容量目前固定为 0。
+- 连接数仅统计 `adb devices` 中处于 `device` 状态的条目，不发送设备序列号。成功查询且没有匹配条目才上报 0。未配置 ADB、超时、输出无法识别或执行失败时，心跳与只读接口中的 connectedDevices 为 null，工位仍在线。任一在线工位未上报时，合计显示「—」。升级时先让读取端支持 null，再升级 Server，最后升级 Worker。旧 Server 会拒绝含 null 的心跳，旧 Worker 的零值无法区分查询失败。可调度容量目前固定为 0。
 
 `node bin/koko.mjs server` 仍可启动轻量 Server，并提供旧的状态页、Manager API 和 WSS 接入。
 

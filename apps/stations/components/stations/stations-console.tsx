@@ -49,7 +49,8 @@ export function StationsConsole() {
 
   const workers = status.state === 'ready' ? status.workers : [];
   const online = workers.filter(worker => worker.status === 'online');
-  const devices = online.reduce((sum, worker) => sum + (worker.connectedDevices ?? 0), 0);
+  const devices = online.reduce<number | null>((sum, worker) =>
+    sum === null || worker.connectedDevices === null ? null : sum + worker.connectedDevices, 0);
   const total = (value: number) => status.state === 'ready' ? value.toLocaleString('zh-CN') : '—';
 
   return (
@@ -63,7 +64,7 @@ export function StationsConsole() {
       <dl className="stations-summary">
         <div><dt>工位总数</dt><dd>{total(workers.length)}</dd></div>
         <div><dt>在线工位</dt><dd>{total(online.length)}</dd></div>
-        <div><dt>已连接设备</dt><dd>{total(devices)}</dd></div>
+        <div><dt>已连接设备</dt><dd>{devices === null ? '—' : total(devices)}</dd></div>
       </dl>
       <section className="stations-panel" aria-labelledby="stations-workers" aria-busy={updating}>
         <h2 id="stations-workers">工位列表</h2>
@@ -82,7 +83,7 @@ export function StationsConsole() {
                 <tr key={worker.workerId}>
                   <th scope="row">{worker.workerId}</th>
                   <td><span className="stations-status" data-state={worker.status}>{statusLabels[worker.status]}</span></td>
-                  <td>{worker.connectedDevices ?? '—'}</td><td>{worker.workerVersion ?? '—'}</td>
+                  <td>{worker.connectedDevices ?? (worker.status === 'online' ? '未上报' : '—')}</td><td>{worker.workerVersion ?? '—'}</td>
                   <td>{worker.lastHeartbeat === null ? '—' : <time dateTime={new Date(worker.lastHeartbeat).toISOString()}>{date.format(worker.lastHeartbeat)}</time>}</td>
                 </tr>
               ))}</tbody>

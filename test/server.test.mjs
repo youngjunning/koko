@@ -111,7 +111,11 @@ test('heartbeats use server time, disallow spoofing, and expire even if the sock
   await until('online');
   await once(next, 'close');
   assert.equal((await until('offline')).metrics, null);
-  for (const invalid of [{ ...heartbeat, workerId: 'beta' }, { ...heartbeat, metrics: { ...heartbeat.metrics, cpu: 101 } }]) {
+  for (const invalid of [
+    { ...heartbeat, workerId: 'beta' },
+    { ...heartbeat, metrics: { ...heartbeat.metrics, cpu: 101 } },
+    ...[undefined, -1, 1.5, '0'].map(connectedDevices => ({ ...heartbeat, metrics: { ...heartbeat.metrics, connectedDevices } })),
+  ]) {
     const socket = connect();
     await once(socket, 'open');
     socket.send(JSON.stringify(registration));
@@ -137,10 +141,12 @@ test('CLI server and Worker run together over trusted WSS and serve a read-only 
   } });
   t.after(() => worker.kill());
   const online = await until('online');
-  assert.equal(online.metrics.connectedDevices, 0);
+  assert.equal(online.metrics.connectedDevices, null);
   const page = await read('/');
   assert.equal(page.status, 200);
   assert.match(page.body, /alpha/);
+  assert.match(page.body, /Android 连接数 <strong>—/);
+  assert.match(page.body, /未上报/);
   assert.match(page.body, /在线/);
   assert.ok(!page.body.includes(config.viewerToken));
   const stopped = once(worker, 'exit');

@@ -6,7 +6,7 @@ function stationRow({ workerId, status, metrics, workerVersion, lastHeartbeat })
   return `<tr>
     <th scope="row">${workerId}<small>${workerVersion ? 'v' + workerVersion : '尚未注册'}</small></th>
     <td data-label="状态"><span class="${status}">${labels[status]}</span></td>
-    <td data-label="Android 连接数">${metrics?.connectedDevices ?? '—'}</td>
+    <td data-label="Android 连接数">${metrics?.connectedDevices ?? (status === 'online' ? '未上报' : '—')}</td>
     <td data-label="CPU">${metrics ? metrics.cpu + '%' : '—'}</td>
     <td data-label="内存">${metrics ? metrics.memory + '%' : '—'}</td>
     <td data-label="最近心跳 UTC">${time}</td>
@@ -15,7 +15,8 @@ function stationRow({ workerId, status, metrics, workerVersion, lastHeartbeat })
 
 export function renderStatus(workers) {
   const online = workers.filter(w => w.status === 'online');
-  const devices = online.reduce((sum, w) => sum + w.metrics.connectedDevices, 0);
+  const devices = online.some(w => w.metrics.connectedDevices === null) ? '—'
+    : online.reduce((sum, w) => sum + w.metrics.connectedDevices, 0);
   return `<!doctype html>
 <html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>工位状态 · Koko Station · 小可工位</title>
@@ -56,6 +57,6 @@ td:before{content:attr(data-label);color:#53647e;font-size:13px}}
 <table aria-label="工位列表">
 <thead><tr><th>工位 / 版本</th><th>状态</th><th>Android 连接数</th><th>CPU</th><th>内存</th><th>最近心跳 UTC</th></tr></thead>
 <tbody>${workers.map(stationRow).join('')}</tbody></table>
-<p>连接数来自在线工位的 ADB 上报，包含真机和模拟器。设备连接后仍需单独确认是否可用。</p>
+<p>连接数来自在线工位的 ADB 上报，包含真机和模拟器。有在线工位未上报时不显示合计。设备连接后仍需单独确认是否可用。</p>
 </main></html>`;
 }

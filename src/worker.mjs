@@ -21,7 +21,7 @@ function cpuUsage() {
 }
 
 async function countAndroidDevices(adbPath) {
-  if (!adbPath) return 0;
+  if (!adbPath) return null;
 
   const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => {
     const key = name.toUpperCase();
@@ -34,9 +34,16 @@ async function countAndroidDevices(adbPath) {
       maxBuffer: 256 * 1024,
       killSignal: 'SIGKILL',
     });
-    return stdout.split('\n').filter(line => /^\S+\s+device\s*$/.test(line)).length;
+    const [header, ...rows] = stdout.trim().split(/\r?\n/);
+    if (header.trim() !== 'List of devices attached') return null;
+    let count = 0;
+    for (const row of rows) {
+      if (/^\S+\s+device\s*$/.test(row)) count++;
+      else if (!/^\S+\s+(?:offline|unauthorized|authorizing|connecting|bootloader|recovery|sideload|rescue|host|no permissions\b.*)\s*$/.test(row)) return null;
+    }
+    return count;
   } catch {
-    return 0;
+    return null;
   }
 }
 

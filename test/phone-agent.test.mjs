@@ -40,6 +40,25 @@ test('ADB Phone Provider turns a fresh UI hierarchy into lease-bound refs and in
   assert.deepEqual(fixture.calls[2], ['shell', 'input', 'tap', '210', '140']);
 });
 
+test('ADB Phone Provider retries one transient UI hierarchy dump failure', async () => {
+  const fixture = adbFixture();
+  let dumpAttempts = 0;
+  const baseRunAdb = fixture.runAdb;
+  fixture.runAdb = async (args, options = {}) => {
+    if (args[0] === 'shell' && args[1] === 'uiautomator' && ++dumpAttempts === 1) {
+      const error = new Error('uiautomator exited while the app was settling');
+      error.signal = 'SIGKILL';
+      throw error;
+    }
+    return baseRunAdb(args, options);
+  };
+  const provider = createAdbPhoneProvider({ deviceId: 'phone-1', runAdb: fixture.runAdb });
+  const snapshot = await provider.snapshot({}, { lease });
+  assert.match(snapshot.hierarchy, /ref="@e1"/);
+  assert.equal(dumpAttempts, 2);
+  assert.deepEqual(fixture.calls[1], ['exec-out', 'cat', '/sdcard/koko-station-window.xml']);
+});
+
 test('ADB Phone Provider resolves and opens an app without relying on monkey exit codes', async () => {
   const fixture = adbFixture();
   const provider = createAdbPhoneProvider({ deviceId: 'phone-1', runAdb: fixture.runAdb });

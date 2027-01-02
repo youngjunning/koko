@@ -5,6 +5,8 @@ import { promisify } from 'node:util';
 const exec = promisify(execFile);
 const DEFAULT_TIMEOUT_MS = 10_000;
 const UI_DUMP_PATH = '/sdcard/koko-station-window.xml';
+const UI_DUMP_ATTEMPTS = 2;
+const UI_DUMP_RETRY_DELAY_MS = 200;
 
 function outputText(value) {
   return Buffer.isBuffer(value) ? value.toString('utf8') : String(value ?? '');
@@ -132,6 +134,22 @@ export function createAdbPhoneProvider(options = {}) {
     }
   }
 
+  async function dumpHierarchy(context) {
+    let lastError;
+    for (let attempt = 1; attempt <= UI_DUMP_ATTEMPTS; attempt += 1) {
+      try {
+        await command(['shell', 'uiautomator', 'dump', UI_DUMP_PATH], context);
+        return;
+      } catch (error) {
+        lastError = error;
+        if (attempt === UI_DUMP_ATTEMPTS) throw error;
+        context.signal?.throwIfAborted();
+        await new Promise(resolve => setTimeout(resolve, UI_DUMP_RETRY_DELAY_MS));
+      }
+    }
+    throw lastError;
+  }
+
   function currentRef(input, context) {
     assertLease(context, deviceId);
     if (!current || input.snapshotToken !== current.token)
@@ -204,7 +222,7 @@ export function createAdbPhoneProvider(options = {}) {
       return { success: true, appId: input.appId };
     },
     async snapshot(_input, context) {
-      await command(['shell', 'uiautomator', 'dump', UI_DUMP_PATH], context);
+      await dumpHierarchy(context);
       // `exec-out` already executes the remaining arguments directly on the
       // device. Adding a second `shell` token makes Android try to execute a
       // command literally named `shell`, which fails on real ADB devices.

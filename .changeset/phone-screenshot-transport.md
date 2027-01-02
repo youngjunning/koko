@@ -2,4 +2,4 @@
 "@joyally/koko": patch
 ---
 
-Read ADB screenshots through a no-PTY `shell -T` stream, avoiding truncated USB `exec-out screencap` frames on some Redmi devices.
+Read ADB screenshots through a no-PTY `shell -T` stream and preserve a complete PNG when the USB process exits after writing the frame.

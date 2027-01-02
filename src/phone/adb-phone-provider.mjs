@@ -110,6 +110,22 @@ export function createAdbPhoneProvider(options = {}) {
     return result;
   }
 
+  async function binaryCommand(args, context, isComplete) {
+    assertLease(context, deviceId);
+    try {
+      const result = await runAdb(args, { binary: true });
+      context.signal?.throwIfAborted();
+      return result;
+    } catch (error) {
+      // A Redmi USB session can close the ADB process after writing a complete
+      // PNG. Keep the verified stdout and let the caller decide whether it is
+      // safe to accept. Other command failures still propagate unchanged.
+      const stdout = error?.stdout;
+      if (stdout !== undefined && isComplete(stdout)) return { stdout };
+      throw error;
+    }
+  }
+
   function currentRef(input, context) {
     assertLease(context, deviceId);
     if (!current || input.snapshotToken !== current.token)
@@ -195,7 +211,10 @@ export function createAdbPhoneProvider(options = {}) {
       // Some Redmi K70 USB sessions return a truncated PNG from
       // `exec-out screencap -p`. `shell -T` disables the pseudo-terminal while
       // keeping the direct binary stream and returns a complete frame.
-      const result = await command(['shell', '-T', 'screencap', '-p'], context, { binary: true });
+      const result = await binaryCommand(['shell', '-T', 'screencap', '-p'], context, value => {
+        const bytes = Buffer.isBuffer(value) ? value : Buffer.from(value);
+        return isCompletePng(bytes);
+      });
       const bytes = Buffer.isBuffer(result.stdout) ? result.stdout : Buffer.from(result.stdout);
       const dataBase64 = bytes.toString('base64');
       if (!isCompletePng(bytes))

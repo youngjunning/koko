@@ -73,6 +73,23 @@ test('ADB Phone Provider rejects a truncated PNG before returning it to Phone Ag
   await assert.rejects(provider.screenshot({}, { lease }), /invalid PNG/);
 });
 
+test('ADB Phone Provider keeps a complete PNG when the shell process exits after writing it', async () => {
+  const fixture = adbFixture();
+  fixture.runAdb = async (args, options = {}) => {
+    if (args[0] === 'shell' && args[1] === '-T' && args[2] === 'screencap') {
+      const error = new Error('adb shell disconnected after frame');
+      error.code = 255;
+      error.stdout = png;
+      throw error;
+    }
+    return adbFixture().runAdb(args, options);
+  };
+  const provider = createAdbPhoneProvider({ deviceId: 'phone-1', runAdb: fixture.runAdb });
+  const screenshot = await provider.screenshot({}, { lease });
+  assert.equal(screenshot.mimeType, 'image/png');
+  assert.deepEqual(Buffer.from(screenshot.dataBase64, 'base64'), png);
+});
+
 test('ADB Phone Provider refuses a lease for another device before executing a command', async () => {
   const fixture = adbFixture();
   const provider = createAdbPhoneProvider({ deviceId: 'phone-1', runAdb: fixture.runAdb });

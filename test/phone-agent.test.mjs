@@ -4,6 +4,7 @@ import { createVisualPhoneRuntime } from '@joyally/agent-phone';
 import { createStationPhoneAgent } from '../src/phone-agent.mjs';
 import { createAdbPhoneProvider } from '../src/phone/adb-phone-provider.mjs';
 import { createAdbVisualPhoneProvider } from '../src/phone/adb-visual-phone-provider.mjs';
+import { packageNameFromHierarchy, phoneEvidenceSource, resolvePhoneDeviceKind } from '../src/phone/evidence.mjs';
 
 const lease = { leaseId: 'lease-1', deviceId: 'phone-1', providerId: 'adb:phone-1' };
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYGBgAAAABQABpfZFQAAAAABJRU5ErkJggg==', 'base64');
@@ -152,5 +153,14 @@ test('Koko Station binds the published Phone Agent runtime without adding a seco
   const result = await runtime.generate('读取当前手机界面。');
   assert.equal(result.text, '已读取手机界面。');
   assert.equal(turns, 2);
+});
+
+test('phone evidence labels the device source and front package without claiming business success', () => {
+  assert.equal(resolvePhoneDeviceKind('real-device'), 'real-device');
+  assert.equal(resolvePhoneDeviceKind(undefined), 'unknown');
+  assert.equal(phoneEvidenceSource('fixture'), 'fixture');
+  assert.equal(phoneEvidenceSource('unknown'), 'unclassified');
+  assert.equal(packageNameFromHierarchy('<node package="com.example.hotel"/>'), 'com.example.hotel');
+  assert.throws(() => resolvePhoneDeviceKind('mock-page'), /KOKO_PHONE_DEVICE_KIND/);
 });
 

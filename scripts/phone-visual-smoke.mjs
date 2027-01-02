@@ -3,12 +3,14 @@ import { join } from 'node:path';
 import { createVisualPhoneRuntime } from '@joyally/agent-phone';
 import { createAdbPhoneProvider } from '../src/phone/adb-phone-provider.mjs';
 import { createAdbVisualPhoneProvider } from '../src/phone/adb-visual-phone-provider.mjs';
+import { packageNameFromHierarchy, phoneEvidenceSource, resolvePhoneDeviceKind } from '../src/phone/evidence.mjs';
 
 const deviceId = process.env.KOKO_PHONE_DEVICE?.trim();
 const appId = process.env.KOKO_PHONE_APP?.trim();
 if (!deviceId || !appId) throw new Error('Set KOKO_PHONE_DEVICE and KOKO_PHONE_APP for a visual phone smoke.');
 
 const adbPath = process.env.KOKO_ADB_PATH?.trim() || 'adb';
+const deviceKind = resolvePhoneDeviceKind(process.env.KOKO_PHONE_DEVICE_KIND);
 const initialWaitMs = Number(process.env.KOKO_PHONE_INITIAL_WAIT_MS?.trim() || 2000);
 if (!Number.isInteger(initialWaitMs) || initialWaitMs < 0 || initialWaitMs > 3000)
   throw new Error('KOKO_PHONE_INITIAL_WAIT_MS must be an integer between 0 and 3000.');
@@ -28,6 +30,8 @@ if (!Array.isArray(operations)) throw new Error('KOKO_PHONE_VISUAL_OPS must be a
 const host = createAdbPhoneProvider({ deviceId, adbPath });
 const context = { lease, step: 0 };
 await host.openApp({ appId }, context);
+const foreground = await host.snapshot({}, context);
+const packageName = packageNameFromHierarchy(foreground.hierarchy);
 const visualProvider = await createAdbVisualPhoneProvider({ deviceId, adbPath, lease });
 const runtime = createVisualPhoneRuntime({ provider: visualProvider });
 if (outputDir) await mkdir(outputDir, { recursive: true });
@@ -59,9 +63,16 @@ for (const operation of operations) {
 }
 
 console.log(JSON.stringify({
+  evidence: {
+    deviceKind,
+    source: phoneEvidenceSource(deviceKind),
+    businessAssertion: 'host-required',
+  },
   provider: visualProvider.id,
   deviceId,
   appId,
+  packageName,
+  appIdMatches: packageName === appId,
   initialWaitMs,
   screenSize: visualProvider.screenSize,
   operationCount: operations.length,

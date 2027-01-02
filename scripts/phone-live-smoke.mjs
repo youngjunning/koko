@@ -1,4 +1,5 @@
 import { createAdbPhoneProvider } from '../src/phone/adb-phone-provider.mjs';
+import { packageNameFromHierarchy, phoneEvidenceSource, resolvePhoneDeviceKind } from '../src/phone/evidence.mjs';
 
 const deviceId = process.env.KOKO_PHONE_DEVICE?.trim();
 if (!deviceId) {
@@ -7,6 +8,7 @@ if (!deviceId) {
 
 const adbPath = process.env.KOKO_ADB_PATH?.trim() || 'adb';
 const appId = process.env.KOKO_PHONE_APP?.trim();
+const deviceKind = resolvePhoneDeviceKind(process.env.KOKO_PHONE_DEVICE_KIND);
 const provider = createAdbPhoneProvider({ deviceId, adbPath });
 const lease = {
   leaseId: process.env.KOKO_PHONE_LEASE_ID?.trim() || `live-${deviceId}`,
@@ -17,14 +19,20 @@ const context = { lease, signal: new AbortController().signal, step: 0 };
 if (appId) await provider.openApp({ appId }, context);
 const snapshot = await provider.snapshot({}, context);
 const screenshot = await provider.screenshot({}, context);
-const packageName = snapshot.hierarchy.match(/package="([^"]+)"/)?.[1] || undefined;
+const packageName = packageNameFromHierarchy(snapshot.hierarchy);
 const actionableRefs = snapshot.hierarchy.match(/ref="@e\d+"/g)?.length || 0;
 
 console.log(JSON.stringify({
+  evidence: {
+    deviceKind,
+    source: phoneEvidenceSource(deviceKind),
+    businessAssertion: 'host-required',
+  },
   provider: provider.id,
   deviceId,
   ...(appId ? { appId } : {}),
   packageName,
+  ...(appId ? { appIdMatches: packageName === appId } : {}),
   actionableRefs,
   screenshot: {
     mimeType: screenshot.mimeType,

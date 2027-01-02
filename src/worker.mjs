@@ -40,7 +40,7 @@ async function countAndroidDevices(adbPath) {
   }
 }
 
-export function startWorker({ server, workerId, credential, version, adbPath }, { info, fail }) {
+export function startWorker({ server, workerId, credential, version, adbPath, compare }, { info, fail }) {
   let stopped = false;
   let currentSocket;
   let retry;
@@ -59,6 +59,7 @@ export function startWorker({ server, workerId, credential, version, adbPath }, 
       handshakeTimeout: 10_000,
       perMessageDeflate: false,
       rejectUnauthorized: true,
+      ...(compare && { maxPayload: 4096 }),
     });
     currentSocket = socket;
     let heartbeat;
@@ -90,6 +91,19 @@ export function startWorker({ server, workerId, credential, version, adbPath }, 
       socket.ping(pendingPing);
     }
 
+    if (compare) socket.on('message', (data, binary) => {
+      try {
+        const message = JSON.parse(data.toString());
+        if (binary || message.type !== 'compare.request' || typeof message.requestId !== 'string') {
+          throw new Error('Invalid comparison');
+        }
+        socket.send(JSON.stringify({
+          type: 'compare.result', workerId, requestId: message.requestId, result: compare(message.rows),
+        }));
+      } catch {
+        socket.terminate();
+      }
+    });
     socket.on('open', () => {
       socket.send(JSON.stringify({
         type: 'worker.register',
@@ -97,7 +111,7 @@ export function startWorker({ server, workerId, credential, version, adbPath }, 
         workerId,
         workerVersion: version,
         capacity: 0,
-        capabilities: [],
+        capabilities: compare ? ['compare.v1'] : [],
       }));
       info('WSS connected. Worker registration sent.');
       sendHeartbeat();

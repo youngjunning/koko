@@ -1,4 +1,4 @@
-import { timingSafeEqual } from 'node:crypto';
+import { randomUUID, timingSafeEqual } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { createServer } from 'node:https';
 import { WebSocketServer } from 'ws';
@@ -38,13 +38,15 @@ function parseMetrics(message) {
   return { cpu, memory, connectedDevices, activeSessions };
 }
 
-function validRegistration(message) {
+function validRegistration(message, compare) {
   return message.type === 'worker.register' && message.protocolVersion === '1.0' &&
     typeof message.workerVersion === 'string' && /^[a-zA-Z0-9.+-]{1,64}$/.test(message.workerVersion) &&
-    message.capacity === 0 && Array.isArray(message.capabilities) && message.capabilities.length === 0;
+    message.capacity === 0 && Array.isArray(message.capabilities) && (compare
+      ? message.capabilities.length === 1 && message.capabilities[0] === 'compare.v1'
+      : message.capabilities.length === 0);
 }
 
-export function createHub({ tls, config, heartbeatTimeout = 45_000, webHandler }) {
+export function createHub({ tls, config, heartbeatTimeout = 45_000, webHandler, compare = false }) {
   const { auth, viewer } = credentials(config);
   const stations = new Map(Array.from(auth.keys(), id => [id, {
     workerId: id, status: 'offline', workerVersion: null, lastHeartbeat: null, metrics: null,
@@ -82,6 +84,38 @@ export function createHub({ tls, config, heartbeatTimeout = 45_000, webHandler }
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', Refresh: '10' }).end(renderStatus(workers));
   });
 
+  // Only a local caller holding the hub object can start a comparison. There
+  // is deliberately no corresponding HTTP method or viewer permission.
+  const pending = new Map();
+  async function check(workerId, rows, timeout = 10000) {
+    const peer = connections.get(workerId);
+    if (!compare || !peer || peer.readyState !== peer.OPEN || stations.get(workerId).status !== 'online') {
+      throw new Error('Comparison worker unavailable');
+    }
+    if (pending.has(workerId)) throw new Error('Worker already assigned');
+    const requestId = randomUUID();
+    const payload = JSON.stringify({ type: 'compare.request', requestId, rows });
+    if (Buffer.byteLength(payload) > 4096) throw new Error('Comparison exceeds WSS frame limit');
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => peer.terminate(), timeout);
+      pending.set(workerId, {
+        peer,
+        finish(message) {
+          clearTimeout(timer);
+          pending.delete(workerId);
+          if (message?.requestId !== requestId || typeof message.result !== 'string' ||
+              message.result.length !== rows.length || /[^+?-]/.test(message.result)) {
+            reject(new Error('Comparison interrupted or invalid receipt'));
+            peer.terminate();
+          } else {
+            resolve(message.result);
+          }
+        },
+      });
+      peer.send(payload, error => { if (error) peer.terminate(); });
+    });
+  }
+
   function accept(peer, id) {
     let registered = false;
     let timer = setTimeout(() => peer.terminate(), 10_000);
@@ -89,6 +123,8 @@ export function createHub({ tls, config, heartbeatTimeout = 45_000, webHandler }
     peer.on('error', () => peer.terminate());
     peer.on('close', () => {
       clearTimeout(timer);
+      const task = pending.get(id);
+      if (task?.peer === peer) task.finish();
       if (connections.get(id) !== peer) return;
       connections.delete(id);
       station.status = 'offline';
@@ -101,7 +137,7 @@ export function createHub({ tls, config, heartbeatTimeout = 45_000, webHandler }
         const message = JSON.parse(data.toString());
         if (message.workerId !== id) throw new Error('Worker ID mismatch');
         if (!registered) {
-          if (!validRegistration(message)) throw new Error('Invalid registration');
+          if (!validRegistration(message, compare)) throw new Error('Invalid registration');
           // Replace the previous connection only after verifying the new registration.
           const previous = connections.get(id);
           connections.set(id, peer);
@@ -112,6 +148,12 @@ export function createHub({ tls, config, heartbeatTimeout = 45_000, webHandler }
           station.metrics = null;
         } else {
           if (connections.get(id) !== peer) throw new Error('Stale connection');
+          if (compare && message.type === 'compare.result') {
+            const task = pending.get(id);
+            if (task?.peer !== peer) throw new Error('No matching comparison');
+            task.finish(message);
+            return;
+          }
           station.metrics = parseMetrics(message);
           station.lastHeartbeat = Date.now();
           station.status = 'online';
@@ -139,7 +181,7 @@ export function createHub({ tls, config, heartbeatTimeout = 45_000, webHandler }
   });
 
   return {
-    server, snapshot,
+    server, snapshot, ...(compare && { check }),
     close() {
       server.close();
       wss.close();

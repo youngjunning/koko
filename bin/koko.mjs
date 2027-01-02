@@ -39,9 +39,10 @@ function configuration(env) {
 async function main() {
   const { version } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
   const args = process.argv.slice(2);
-  const command = ['worker', 'server', 'demo', 'init'].includes(args[0]) ? args.shift() : 'worker';
+  const command = ['worker', 'server', 'demo', 'init', 'compare'].includes(args[0]) ? args.shift() : 'worker';
   if (args.length === 1 && ['--help', '-h'].includes(args[0])) {
     console.log('Usage: koko [worker | server | demo | init] [--help | --version]\n' +
+      'Local check: koko compare [checks.json] | koko compare --review checks.json\n' +
       'Run koko demo for a local Koko Station preview or koko init to create .koko/ credentials.\n' +
       'Server: set KOKO_CONFIG_FILE, KOKO_TLS_CERT and KOKO_TLS_KEY. Optional KOKO_HOST and KOKO_PORT.\n' +
       'Worker:\n' +
@@ -52,6 +53,11 @@ async function main() {
   }
   if (args.length === 1 && args[0] === '--version') {
     console.log(version);
+    return;
+  }
+  if (command === 'compare') {
+    const { compareCommand } = await import('../src/server/compare.mjs');
+    process.exitCode = await compareCommand(args, version);
     return;
   }
   if (args.length) throw new Error('Unknown arguments. Run koko --help.');

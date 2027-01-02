@@ -17,6 +17,42 @@ pnpm start
 
 这会启动 Server 和 Worker，使用临时证书和凭证通过 WSS 通信。演示只监听 127.0.0.1，另开一个仅本机可见的免登录 Next.js 预览。本机其他用户也可能看到这台电脑的 CPU 和内存使用率。演示不读取部署配置，也不探测设备，连接数为 0。正常退出时清理临时文件。
 
+## 两台工位复核同一项任务
+
+同一个页面，画面显示和界面树报告的内容可能不同。用本机的两台临时 Worker 各查一份读数，看看哪里需要人工复核。无需启动控制台或接入手机。
+
+```sh
+node bin/koko.mjs compare
+```
+
+内置示例中，筛选条件和第一条房价都正常。第二条房价的画面不含早餐，界面树却说含早餐。两路单独判断分别是 `fail` 和 `pass`，合并结果为 `review`，命令按约定返回 2。
+
+也可以把自己的检查点保存为 `checks.json`。每个检查点的名称唯一，`expected` 是预期布尔值。把截图与界面树中同一对象、同一时刻的实际观察分别填到 `screen` 和 `tree`。未读到或无法对齐时填 `null`。名称和读数会出现在输出中，请只使用脱敏信息。
+
+```json
+[
+  {"check":"早餐筛选已选中","expected":true,"screen":true,"tree":true},
+  {"check":"第二条房价含早餐","expected":true,"screen":false,"tree":null}
+]
+```
+
+```sh
+node bin/koko.mjs compare --review checks.json
+```
+
+1. 两台 Worker 分别通过 WSS 注册、上报心跳，再并行接收各自的预期与读数。控制端核对回执后逐项合并。两路都符合才通过，都不符合判异常，缺失或冲突交人工复核。
+2. 进入复核后，临时进程和连接已释放。确认原始证据后，在另一窗口编辑同一文件，只改待复核项的读数。例如确认第二条确实不含早餐，将其 `tree` 改成 `false`，保存后在终端输入 `run`。两台新 Worker 会复测全部检查点，第二次结果应为 `fail`。输入其他内容或结束输入保留待复核。
+3. 标准输出每次一行 JSON。同一任务的两次结果共享 `task`，通过 `attempt` 区分。复核不能修改预期、检查点顺序或已确定的读数。需要留存时可将标准输出重定向到本机私有文件。未加 `--review` 时只跑一次。
+
+| 退出码 | 含义 |
+| --- | --- |
+| 0 | 所有检查通过 |
+| 1 | 存在已确认的异常且没有待复核项 |
+| 2 | 仍有待复核项。已确认的异常保留在 `checks` 中 |
+| 78 | 输入或运行错误，不能作为验收结果 |
+
+`compare` 只核对已提取的布尔读数，不负责 OCR、模型推理或设备操作。临时服务仅监听 127.0.0.1，使用独立凭证和证书。单路请求不含检查点名称，序列化后须适配 4096 字节的 WSS 消息上限。任一路掉线、回执错配或超时，当前轮次不出结论。常规 `server`、`worker` 和 `demo` 的只读协议不接受核验任务。
+
 ## 系统关系
 
 ```mermaid
@@ -26,6 +62,15 @@ flowchart TB
     console["/stations 控制台"] -->|GET /api/stations| server["自托管 Koko Station Server"]
     worker["Ubuntu Worker"] -->|主动连接 WSS /worker<br/>注册与心跳| server
     worker -->|ADB 读取连接数| android["本机 Android 设备"]
+  end
+
+  subgraph compare[已实现 · 本机结构化读数复核]
+    cli["koko compare"] -->|画面读数| screen["画面 Worker"]
+    cli -->|界面树读数| tree["界面树 Worker"]
+    screen -->|回执| result["逐项核对"]
+    tree -->|回执| result
+    result -->|冲突或缺失| review["人工核对证据"]
+    review -->|补充读数后重测| cli
   end
 
   subgraph planned[规划 · 真机任务闭环]

@@ -25,12 +25,23 @@ export function initialize(directory) {
   return config;
 }
 
+export function localTls(root) {
+  const key = join(root, 'key.pem');
+  const cert = join(root, 'cert.pem');
+  try {
+    execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1',
+      '-keyout', key, '-out', cert, '-subj', '/CN=localhost', '-addext', 'subjectAltName=IP:127.0.0.1'],
+    { stdio: 'ignore' });
+  } catch {
+    throw new Error('Local preview requires OpenSSL with req -addext support');
+  }
+  return { key: readFileSync(key), cert: readFileSync(cert) };
+}
+
 // The demo has its own temporary identity. No deployment credentials or device
 // configuration are imported. The preview is only available on IPv4 loopback.
 export async function demo(webHandler) {
   const root = mkdtempSync(join(tmpdir(), 'koko-demo-'));
-  const key = join(root, 'key.pem');
-  const cert = join(root, 'cert.pem');
   let hub, preview, worker, startup;
   let stopped = false;
   function stop() {
@@ -45,14 +56,7 @@ export async function demo(webHandler) {
   }
   try {
     const config = initialize(join(root, 'config'));
-    try {
-      execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1',
-        '-keyout', key, '-out', cert, '-subj', '/CN=localhost', '-addext', 'subjectAltName=IP:127.0.0.1'],
-      { stdio: 'ignore' });
-    } catch {
-      throw new Error('Local preview requires OpenSSL with req -addext support');
-    }
-    hub = createHub({ config, tls: { key: readFileSync(key), cert: readFileSync(cert) } });
+    hub = createHub({ config, tls: localTls(root) });
     hub.server.listen(0, host);
     await once(hub.server, 'listening');
     preview = createServer((req, res) => {
@@ -88,7 +92,7 @@ export async function demo(webHandler) {
     worker = spawn(process.execPath, [bin, 'worker'], {
       stdio: ['ignore', 'ignore', 'inherit'],
       env: {
-        NODE_EXTRA_CA_CERTS: cert,
+        NODE_EXTRA_CA_CERTS: join(root, 'cert.pem'),
         KOKO_SERVER: 'wss://' + host + ':' + hub.server.address().port + '/worker',
         KOKO_WORKER_ID: 'local',
         KOKO_TOKEN_FILE: join(root, 'config', 'worker-token'),

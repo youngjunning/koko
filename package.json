@@ -22,7 +22,7 @@
   },
   "scripts": {
     "build": "pnpm run build:workstation && pnpm run build:app",
-    "build:workstation": "node --check bin/koko.mjs && node --check src/worker.mjs && node --check src/server/index.mjs && node --check src/server/status.mjs && node --check src/server/setup.mjs && node --check src/server/stations.mjs && node --check apps/stations/server.mjs",
+    "build:workstation": "node --check bin/koko.mjs && node --check src/worker.mjs && node --check src/server/index.mjs && node --check src/server/status.mjs && node --check src/server/setup.mjs && node --check src/server/compare.mjs && node --check src/server/compare-worker.mjs && node --check src/server/stations.mjs && node --check apps/stations/server.mjs",
     "test": "pnpm run test:workstation",
     "test:workstation": "node --test test/*.test.mjs",
     "start": "pnpm run build:app && pnpm --filter @joyally/koko-app demo",

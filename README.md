@@ -97,6 +97,8 @@ Worker 可通过 `KOKO_PHONE_PROVIDER=adb` 显式声明 `phone-host.adb.v1` 能�
 
 可以用 `KOKO_PHONE_DEVICE=emulator-5554 KOKO_ADB_PATH=/path/to/adb pnpm test:phone-live` 做一次真实只读 smoke。设置可选的 `KOKO_PHONE_APP=com.taobao.trip` 会先打开已安装 App。命令只读取 UI 层级和完整截图，不点击、不输入，也不会替代租约或业务验收。
 
+自绘界面可以用 `KOKO_PHONE_DEVICE=emulator-5554 KOKO_PHONE_APP=com.taobao.trip KOKO_PHONE_VISUAL_OPS='[{"action":"tap","x":500,"y":529},{"action":"input","x":463,"y":250,"text":"杭州酒店"}]' KOKO_PHONE_OUTPUT_DIR=/tmp/koko-visual pnpm test:phone-visual-live` 复现。坐标使用 0 到 1000 的归一化屏幕坐标，脚本会保存动作前后完整 PNG，并输出设备、应用、操作数和截图字节数。真实业务走查仍需由上层负责授权、业务断言和脱敏。
+
 最小任务绑定如下。`complete` 应连接你的模型客户端，租约必须由上层工位服务签发，不能从设备序列号临时拼接。
 
 ```js

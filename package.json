@@ -29,6 +29,7 @@
     "test": "pnpm run test:workstation",
     "test:workstation": "node --test test/*.test.mjs",
     "test:phone-live": "node scripts/phone-live-smoke.mjs",
+    "test:phone-visual-live": "node scripts/phone-visual-smoke.mjs",
     "start": "pnpm run build:app && pnpm --filter @joyally/koko-app demo",
     "changeset": "changeset",
     "changeset:version": "changeset version && pnpm install --lockfile-only",

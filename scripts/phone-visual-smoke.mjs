@@ -1,0 +1,63 @@
+import { mkdir, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { createVisualPhoneRuntime } from '@joyally/agent-phone';
+import { createAdbPhoneProvider } from '../src/phone/adb-phone-provider.mjs';
+import { createAdbVisualPhoneProvider } from '../src/phone/adb-visual-phone-provider.mjs';
+
+const deviceId = process.env.KOKO_PHONE_DEVICE?.trim();
+const appId = process.env.KOKO_PHONE_APP?.trim();
+if (!deviceId || !appId) throw new Error('Set KOKO_PHONE_DEVICE and KOKO_PHONE_APP for a visual phone smoke.');
+
+const adbPath = process.env.KOKO_ADB_PATH?.trim() || 'adb';
+const lease = {
+  leaseId: process.env.KOKO_PHONE_LEASE_ID?.trim() || `visual-live-${deviceId}`,
+  deviceId,
+  providerId: `adb:${deviceId}`,
+};
+const outputDir = process.env.KOKO_PHONE_OUTPUT_DIR?.trim();
+let operations = [];
+if (process.env.KOKO_PHONE_VISUAL_OPS?.trim()) {
+  try { operations = JSON.parse(process.env.KOKO_PHONE_VISUAL_OPS); }
+  catch { throw new Error('KOKO_PHONE_VISUAL_OPS must be a JSON array.'); }
+}
+if (!Array.isArray(operations)) throw new Error('KOKO_PHONE_VISUAL_OPS must be a JSON array.');
+
+const host = createAdbPhoneProvider({ deviceId, adbPath });
+const context = { lease, step: 0 };
+await host.openApp({ appId }, context);
+const visualProvider = await createAdbVisualPhoneProvider({ deviceId, adbPath, lease });
+const runtime = createVisualPhoneRuntime({ provider: visualProvider });
+if (outputDir) await mkdir(outputDir, { recursive: true });
+
+async function capture(label) {
+  const screenshot = await runtime.observe();
+  const bytes = Buffer.from(screenshot.dataUrl.split(',', 2)[1], 'base64');
+  let path;
+  if (outputDir) {
+    path = join(outputDir, `${label}.png`);
+    await writeFile(path, bytes);
+  }
+  return {
+    label,
+    mimeType: screenshot.mimeType,
+    width: screenshot.width,
+    height: screenshot.height,
+    bytes: bytes.length,
+    ...(path ? { path } : {}),
+  };
+}
+
+const captures = [await capture('before')];
+for (const operation of operations) {
+  await runtime.execute(operation);
+  captures.push(await capture(`after-${captures.length}`));
+}
+
+console.log(JSON.stringify({
+  provider: visualProvider.id,
+  deviceId,
+  appId,
+  screenSize: visualProvider.screenSize,
+  operationCount: operations.length,
+  captures,
+}, null, 2));

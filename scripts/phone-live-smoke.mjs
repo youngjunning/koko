@@ -18,6 +18,7 @@ const provider = createAdbPhoneProvider({
   adbPath,
   screenrecordFallback: process.env.KOKO_PHONE_SCREENRECORD === '1',
   screenrecordFirst: process.env.KOKO_PHONE_SCREENRECORD_FIRST === '1',
+  screencapFirst: process.env.KOKO_PHONE_SCREENCAP_FIRST === '1',
   screencapBase64First: process.env.KOKO_PHONE_SCREENCAP_BASE64 === '1',
   ffmpegPath: process.env.KOKO_FFMPEG_PATH,
 });

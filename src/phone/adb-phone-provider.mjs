@@ -184,6 +184,7 @@ export function createAdbPhoneProvider(options = {}) {
   const screenrecordFallback = options.screenrecordFallback === true;
   const screenrecordFirst = options.screenrecordFirst === true;
   const screencapBase64First = options.screencapBase64First === true;
+  const screencapFirst = options.screencapFirst === true;
   const ffmpegPath = options.ffmpegPath?.trim() || 'ffmpeg';
 
   async function command(args, context, options = {}) {
@@ -398,6 +399,16 @@ export function createAdbPhoneProvider(options = {}) {
         if (!isCompletePng(bytes)) throw new Error('ADB returned an invalid Base64 PNG screenshot.');
         return { mimeType: 'image/png', dataBase64: bytes.toString('base64') };
       };
+      if (screencapFirst) {
+        try {
+          return await readScreenshot(['exec-out', 'screencap', '-p']);
+        } catch (directError) {
+          if (isDeviceUnavailableError(directError))
+            throw deviceUnavailableError(directError, 'direct screencap');
+          // Continue through the bounded fallback paths when the direct
+          // stream returned an incomplete frame but the device is still live.
+        }
+      }
       if (screenrecordFirst) {
         try {
           return await readScreenrecordFrame(context);

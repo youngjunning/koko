@@ -265,6 +265,27 @@ test('ADB Phone Provider can prefer a decoded short screenrecord frame before PN
   assert.ok(!fixture.calls.some(args => args.includes('screencap')));
 });
 
+test('ADB Phone Provider can prefer direct exec-out screencap for unstable USB transports', async () => {
+  const fixture = adbFixture();
+  fixture.runAdb = async (args, options = {}) => {
+    if (args.join(' ') === 'exec-out screencap -p') {
+      fixture.calls.push(args);
+      return { stdout: png };
+    }
+    return adbFixture().runAdb(args, options);
+  };
+  const provider = createAdbPhoneProvider({
+    deviceId: 'phone-1',
+    runAdb: fixture.runAdb,
+    screencapFirst: true,
+  });
+  const screenshot = await provider.screenshot({}, { lease });
+  assert.equal(screenshot.mimeType, 'image/png');
+  assert.deepEqual(Buffer.from(screenshot.dataBase64, 'base64'), png);
+  assert.equal(fixture.calls.filter(args => args.join(' ') === 'exec-out screencap -p').length, 1);
+  assert.ok(!fixture.calls.some(args => args.includes('/sdcard/koko-station-screen.png')));
+});
+
 test('ADB Phone Provider can prefer a Base64 screencap text stream before PNG paths', async () => {
   const fixture = adbFixture();
   fixture.runAdb = async (args, options = {}) => {

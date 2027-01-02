@@ -15,8 +15,8 @@ function adbFixture() {
       calls.push(args);
       if (args[0] === 'shell' && args[1] === 'uiautomator') return { stdout: '' };
       if (args[0] === 'shell' && args[1] === 'cmd' && args[2] === 'package') return { stdout: 'phone.app/.MainActivity\n' };
-      if (args[0] === 'exec-out' && args[1] === 'cat') return { stdout: Buffer.from(hierarchy) };
-      if (args[0] === 'exec-out' && args[1] === 'screencap') return { stdout: png };
+      if (args[0] === 'exec-out' && args[1] === 'cat' && args[2] === '/sdcard/koko-station-window.xml') return { stdout: Buffer.from(hierarchy) };
+      if (args[0] === 'shell' && args[1] === '-T' && args[2] === 'screencap') return { stdout: png };
       if (args[0] === 'shell' && args[1] === 'wm') return { stdout: 'Physical size: 1080x2400\n' };
       return { stdout: options.binary ? Buffer.alloc(0) : '' };
     },
@@ -58,6 +58,7 @@ test('ADB Phone Provider supports typing, swiping, back and complete screenshots
   const screenshot = await provider.screenshot({}, context);
   assert.equal(screenshot.mimeType, 'image/png');
   assert.deepEqual(Buffer.from(screenshot.dataBase64, 'base64'), png);
+  assert.ok(fixture.calls.some(args => args.join(' ') === 'shell -T screencap -p'));
   assert.ok(fixture.calls.some(args => args.join(' ') === 'shell input text 杭州%shotel'));
   assert.ok(fixture.calls.some(args => args.join(' ') === 'shell input keyevent 4'));
 });
@@ -65,7 +66,7 @@ test('ADB Phone Provider supports typing, swiping, back and complete screenshots
 test('ADB Phone Provider rejects a truncated PNG before returning it to Phone Agent', async () => {
   const fixture = adbFixture();
   fixture.runAdb = async (args, options = {}) => {
-    if (args[0] === 'exec-out' && args[1] === 'screencap') return { stdout: png.subarray(0, -8) };
+    if (args[0] === 'shell' && args[1] === '-T' && args[2] === 'screencap') return { stdout: png.subarray(0, -8) };
     return adbFixture().runAdb(args, options);
   };
   const provider = createAdbPhoneProvider({ deviceId: 'phone-1', runAdb: fixture.runAdb });

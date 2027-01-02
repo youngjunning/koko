@@ -192,7 +192,10 @@ export function createAdbPhoneProvider(options = {}) {
       return { success: true };
     },
     async screenshot(_input, context) {
-      const result = await command(['exec-out', 'screencap', '-p'], context, { binary: true });
+      // Some Redmi K70 USB sessions return a truncated PNG from
+      // `exec-out screencap -p`. `shell -T` disables the pseudo-terminal while
+      // keeping the direct binary stream and returns a complete frame.
+      const result = await command(['shell', '-T', 'screencap', '-p'], context, { binary: true });
       const bytes = Buffer.isBuffer(result.stdout) ? result.stdout : Buffer.from(result.stdout);
       const dataBase64 = bytes.toString('base64');
       if (!isCompletePng(bytes))

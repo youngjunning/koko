@@ -288,18 +288,23 @@ export function createAdbPhoneProvider(options = {}) {
         if (!isCompletePng(bytes)) throw new Error('ADB returned an invalid PNG screenshot.');
         return { mimeType: 'image/png', dataBase64: bytes.toString('base64') };
       };
+      let fileError;
       try {
-        return await readScreenshot(['shell', '-T', 'screencap', '-p']);
-      } catch (directError) {
-        // If the direct stream is truncated, let the device finish writing the
-        // frame before pulling the same bytes through a separate exec-out read.
-        // A second bounded path is safer than passing a partial frame onward.
+        await command(['shell', 'screencap', '-p', SCREENSHOT_PATH], context);
+      } catch (error) {
+        fileError = error;
+      }
+      try {
+        return await readScreenshot(['exec-out', 'cat', SCREENSHOT_PATH]);
+      } catch (fileReadError) {
+        // If the device-side file path is unavailable, use the no-PTY stream
+        // as a second bounded path. Both paths still require a complete PNG.
         try {
-          await command(['shell', 'screencap', '-p', SCREENSHOT_PATH], context);
-          return await readScreenshot(['exec-out', 'cat', SCREENSHOT_PATH]);
-        } catch (fallbackError) {
-          fallbackError.cause = directError;
-          throw fallbackError;
+          return await readScreenshot(['shell', '-T', 'screencap', '-p']);
+        } catch (directError) {
+          directError.cause = fileReadError;
+          if (fileError) directError.deviceFileError = fileError;
+          throw directError;
         }
       }
     },

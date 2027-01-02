@@ -140,10 +140,6 @@ test('ADB Phone Provider falls back to a device-side screenshot file after a tru
   const fixture = adbFixture();
   const baseRunAdb = fixture.runAdb;
   fixture.runAdb = async (args, options = {}) => {
-    if (args[0] === 'shell' && args[1] === '-T' && args[2] === 'screencap') {
-      fixture.calls.push(args);
-      return { stdout: png.subarray(0, -8) };
-    }
     if (args[0] === 'exec-out' && args[1] === 'cat' && args[2] === '/sdcard/koko-station-screen.png') {
       fixture.calls.push(args);
       return { stdout: png };
@@ -156,6 +152,28 @@ test('ADB Phone Provider falls back to a device-side screenshot file after a tru
   assert.deepEqual(Buffer.from(screenshot.dataBase64, 'base64'), png);
   assert.ok(fixture.calls.some(args => args.join(' ') === 'shell screencap -p /sdcard/koko-station-screen.png'));
   assert.ok(fixture.calls.some(args => args.join(' ') === 'exec-out cat /sdcard/koko-station-screen.png'));
+});
+
+test('ADB Phone Provider uses the no-PTY stream when device-side screenshot readback fails', async () => {
+  const fixture = adbFixture();
+  const baseRunAdb = fixture.runAdb;
+  fixture.runAdb = async (args, options = {}) => {
+    if (args[0] === 'shell' && args[1] === 'screencap') throw new Error('device file write unavailable');
+    if (args[0] === 'exec-out' && args[1] === 'cat' && args[2] === '/sdcard/koko-station-screen.png') {
+      fixture.calls.push(args);
+      return { stdout: Buffer.alloc(0) };
+    }
+    if (args[0] === 'shell' && args[1] === '-T' && args[2] === 'screencap') {
+      fixture.calls.push(args);
+      return { stdout: png };
+    }
+    return baseRunAdb(args, options);
+  };
+  const provider = createAdbPhoneProvider({ deviceId: 'phone-1', runAdb: fixture.runAdb });
+  const screenshot = await provider.screenshot({}, { lease });
+  assert.equal(screenshot.mimeType, 'image/png');
+  assert.deepEqual(Buffer.from(screenshot.dataBase64, 'base64'), png);
+  assert.ok(fixture.calls.some(args => args.join(' ') === 'shell -T screencap -p'));
 });
 
 test('ADB visual Phone Provider reuses the lease and exposes coordinate actions for custom-rendered screens', async () => {

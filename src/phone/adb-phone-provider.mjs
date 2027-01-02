@@ -36,7 +36,7 @@ function decodeH264Frame(input, ffmpegPath = 'ffmpeg') {
   return new Promise((resolve, reject) => {
     const child = spawn(ffmpegPath, [
       '-hide_banner', '-loglevel', 'error', '-f', 'h264', '-i', 'pipe:0',
-      '-frames:v', '1', '-f', 'image2pipe', '-vcodec', 'png', 'pipe:1',
+      '-f', 'image2pipe', '-vcodec', 'png', 'pipe:1',
     ], { stdio: ['pipe', 'pipe', 'pipe'] });
     const stdout = [];
     const stderr = [];
@@ -44,7 +44,9 @@ function decodeH264Frame(input, ffmpegPath = 'ffmpeg') {
     child.stderr.on('data', chunk => stderr.push(chunk));
     child.once('error', reject);
     child.once('close', code => {
-      if (code === 0) return resolve(Buffer.concat(stdout));
+      const frame = lastCompletePng(Buffer.concat(stdout));
+      if (frame) return resolve(frame);
+      if (code === 0) return reject(new Error('ffmpeg did not produce a complete PNG frame'));
       reject(new Error(`ffmpeg could not decode the screenrecord frame${stderr.length ? `: ${Buffer.concat(stderr).toString('utf8').trim()}` : ''}`));
     });
     child.stdin.on('error', reject);
@@ -128,6 +130,33 @@ function isCompletePng(bytes) {
   return false;
 }
 
+function lastCompletePng(bytes) {
+  const signature = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+  let cursor = 0;
+  let last;
+  while (cursor < bytes.length) {
+    const start = bytes.indexOf(signature, cursor);
+    if (start < 0) break;
+    let offset = start + signature.length;
+    while (offset + 12 <= bytes.length) {
+      const length = ((bytes[offset] << 24) >>> 0) | (bytes[offset + 1] << 16) |
+        (bytes[offset + 2] << 8) | bytes[offset + 3];
+      const end = offset + 12 + length;
+      if (!Number.isSafeInteger(end) || end > bytes.length) break;
+      const type = String.fromCharCode(bytes[offset + 4], bytes[offset + 5], bytes[offset + 6], bytes[offset + 7]);
+      offset = end;
+      if (type === 'IEND') {
+        const frame = bytes.subarray(start, end);
+        if (isCompletePng(frame)) last = frame;
+        cursor = end;
+        break;
+      }
+    }
+    if (cursor <= start) cursor = start + signature.length;
+  }
+  return last;
+}
+
 /**
  * A deliberately small ADB host adapter for @joyally/agent-phone.
  * It owns transport details and snapshot ref storage. It does not choose tasks,
@@ -153,6 +182,8 @@ export function createAdbPhoneProvider(options = {}) {
   let current;
   let screenSize;
   const screenrecordFallback = options.screenrecordFallback === true;
+  const screenrecordFirst = options.screenrecordFirst === true;
+  const screencapBase64First = options.screencapBase64First === true;
   const ffmpegPath = options.ffmpegPath?.trim() || 'ffmpeg';
 
   async function command(args, context, options = {}) {
@@ -360,6 +391,33 @@ export function createAdbPhoneProvider(options = {}) {
         if (!isCompletePng(bytes)) throw new Error('ADB returned an invalid PNG screenshot.');
         return { mimeType: 'image/png', dataBase64: bytes.toString('base64') };
       };
+      const readBase64Screenshot = async () => {
+        const result = await command(['exec-out', 'sh', '-c', 'screencap -p | base64'], context);
+        const encoded = outputText(result.stdout).replace(/\s+/g, '');
+        const bytes = Buffer.from(encoded, 'base64');
+        if (!isCompletePng(bytes)) throw new Error('ADB returned an invalid Base64 PNG screenshot.');
+        return { mimeType: 'image/png', dataBase64: bytes.toString('base64') };
+      };
+      if (screenrecordFirst) {
+        try {
+          return await readScreenrecordFrame(context);
+        } catch (screenrecordError) {
+          if (isDeviceUnavailableError(screenrecordError))
+            throw deviceUnavailableError(screenrecordError, 'screenrecord screenshot');
+          // Keep the normal PNG paths as a bounded fallback when a device does
+          // not support screenrecord streaming.
+        }
+      }
+      if (screencapBase64First) {
+        try {
+          return await readBase64Screenshot();
+        } catch (base64Error) {
+          if (isDeviceUnavailableError(base64Error))
+            throw deviceUnavailableError(base64Error, 'Base64 screenshot');
+          // Keep the regular PNG paths as a bounded fallback when the device
+          // lacks a usable text encoder.
+        }
+      }
       let fileError;
       try {
         await command(['shell', 'screencap', '-p', SCREENSHOT_PATH], context);

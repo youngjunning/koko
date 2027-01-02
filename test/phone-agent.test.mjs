@@ -240,6 +240,52 @@ test('ADB Phone Provider can explicitly fall back to a decoded short screenrecor
   assert.ok(fixture.calls.some(args => args.join(' ') === 'exec-out screenrecord --time-limit 1 --output-format h264 -'));
 });
 
+test('ADB Phone Provider can prefer a decoded short screenrecord frame before PNG paths', async () => {
+  const fixture = adbFixture();
+  fixture.runAdb = async (args, options = {}) => {
+    if (args[0] === 'exec-out' && args[1] === 'screenrecord') {
+      fixture.calls.push(args);
+      return { stdout: Buffer.from('h264-first-frame') };
+    }
+    return adbFixture().runAdb(args, options);
+  };
+  const provider = createAdbPhoneProvider({
+    deviceId: 'phone-1',
+    runAdb: fixture.runAdb,
+    screenrecordFirst: true,
+    decodeScreenrecordFrame: async input => {
+      assert.deepEqual(input, Buffer.from('h264-first-frame'));
+      return png;
+    },
+  });
+  const screenshot = await provider.screenshot({}, { lease });
+  assert.equal(screenshot.mimeType, 'image/png');
+  assert.deepEqual(Buffer.from(screenshot.dataBase64, 'base64'), png);
+  assert.equal(fixture.calls.filter(args => args[0] === 'exec-out' && args[1] === 'screenrecord').length, 1);
+  assert.ok(!fixture.calls.some(args => args.includes('screencap')));
+});
+
+test('ADB Phone Provider can prefer a Base64 screencap text stream before PNG paths', async () => {
+  const fixture = adbFixture();
+  fixture.runAdb = async (args, options = {}) => {
+    if (args.join(' ') === 'exec-out sh -c screencap -p | base64') {
+      fixture.calls.push(args);
+      return { stdout: `${png.toString('base64')}\n` };
+    }
+    return adbFixture().runAdb(args, options);
+  };
+  const provider = createAdbPhoneProvider({
+    deviceId: 'phone-1',
+    runAdb: fixture.runAdb,
+    screencapBase64First: true,
+  });
+  const screenshot = await provider.screenshot({}, { lease });
+  assert.equal(screenshot.mimeType, 'image/png');
+  assert.deepEqual(Buffer.from(screenshot.dataBase64, 'base64'), png);
+  assert.equal(fixture.calls.filter(args => args.join(' ') === 'exec-out sh -c screencap -p | base64').length, 1);
+  assert.ok(!fixture.calls.some(args => args.includes('screencap') && !args.includes('base64')));
+});
+
 test('ADB visual Phone Provider reuses the lease and exposes coordinate actions for custom-rendered screens', async () => {
   const fixture = adbFixture();
   const visual = await createAdbVisualPhoneProvider({ deviceId: 'phone-1', runAdb: fixture.runAdb, lease });

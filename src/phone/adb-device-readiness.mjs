@@ -32,6 +32,14 @@ export function createAdbDeviceReadiness(options = {}) {
   const runAdb = options.runAdb || (() => exec(adbPath, ['devices', '-l'], {
     encoding: 'utf8', timeout: timeoutMs, maxBuffer: 1024 * 1024, killSignal: 'SIGKILL',
   }));
+  const hardwareProbe = options.hardwareProbe;
+
+  async function inspectHardware(requestedDeviceId) {
+    if (!hardwareProbe) return undefined;
+    if (typeof hardwareProbe === 'function') return hardwareProbe(requestedDeviceId);
+    if (typeof hardwareProbe.inspect === 'function') return hardwareProbe.inspect(requestedDeviceId);
+    throw new Error('ADB device readiness hardwareProbe must be a function or expose inspect().');
+  }
 
   return Object.freeze({
     async inspect(deviceId) {
@@ -39,10 +47,12 @@ export function createAdbDeviceReadiness(options = {}) {
       if (!requestedDeviceId) throw new Error('ADB device readiness requires a deviceId.');
       const result = await runAdb();
       const devices = parseAdbDevices(result.stdout);
+      const hardware = await inspectHardware(requestedDeviceId);
+      const withHardware = value => hardware === undefined ? value : { ...value, hardware };
       const device = devices.find(entry => entry.deviceId === requestedDeviceId);
-      if (!device) return { status: 'device-unavailable', requestedDeviceId, devices };
-      if (device.state !== 'device') return { status: 'device-not-ready', requestedDeviceId, device, devices };
-      return { status: 'ready', requestedDeviceId, device, devices };
+      if (!device) return withHardware({ status: 'device-unavailable', requestedDeviceId, devices });
+      if (device.state !== 'device') return withHardware({ status: 'device-not-ready', requestedDeviceId, device, devices });
+      return withHardware({ status: 'ready', requestedDeviceId, device, devices });
     },
     async requireReady(deviceId) {
       const readiness = await this.inspect(deviceId);

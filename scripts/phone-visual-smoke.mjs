@@ -37,12 +37,23 @@ if (process.env.KOKO_PHONE_VISUAL_OPS?.trim()) {
 }
 if (!Array.isArray(operations)) throw new Error('KOKO_PHONE_VISUAL_OPS must be a JSON array.');
 
-const host = createAdbPhoneProvider({ deviceId, adbPath });
+const host = createAdbPhoneProvider({
+  deviceId,
+  adbPath,
+  screenrecordFallback: process.env.KOKO_PHONE_SCREENRECORD === '1',
+  ffmpegPath: process.env.KOKO_FFMPEG_PATH,
+});
 const context = { lease, step: 0 };
 await host.openApp({ appId }, context);
 const foreground = await host.snapshot({}, context);
 const packageName = packageNameFromHierarchy(foreground.hierarchy);
-const visualProvider = await createAdbVisualPhoneProvider({ deviceId, adbPath, lease });
+const visualProvider = await createAdbVisualPhoneProvider({
+  deviceId,
+  adbPath,
+  lease,
+  screenrecordFallback: process.env.KOKO_PHONE_SCREENRECORD === '1',
+  ffmpegPath: process.env.KOKO_FFMPEG_PATH,
+});
 const runtime = createVisualPhoneRuntime({ provider: visualProvider });
 if (outputDir) await mkdir(outputDir, { recursive: true });
 

@@ -197,6 +197,35 @@ test('ADB Phone Provider reports the transport reset instead of issuing another 
   assert.ok(!fixture.calls.some(args => args.join(' ') === 'shell -T screencap -p'));
 });
 
+test('ADB Phone Provider can explicitly fall back to a decoded short screenrecord frame', async () => {
+  const fixture = adbFixture();
+  const baseRunAdb = fixture.runAdb;
+  fixture.runAdb = async (args, options = {}) => {
+    if (args[0] === 'exec-out' && args[1] === 'screenrecord') {
+      fixture.calls.push(args);
+      return { stdout: Buffer.from('h264-frame') };
+    }
+    if (args[0] === 'shell' && args[1] === '-T' && args[2] === 'screencap') {
+      fixture.calls.push(args);
+      return { stdout: Buffer.alloc(0) };
+    }
+    return baseRunAdb(args, options);
+  };
+  const provider = createAdbPhoneProvider({
+    deviceId: 'phone-1',
+    runAdb: fixture.runAdb,
+    screenrecordFallback: true,
+    decodeScreenrecordFrame: async input => {
+      assert.deepEqual(input, Buffer.from('h264-frame'));
+      return png;
+    },
+  });
+  const screenshot = await provider.screenshot({}, { lease });
+  assert.equal(screenshot.mimeType, 'image/png');
+  assert.deepEqual(Buffer.from(screenshot.dataBase64, 'base64'), png);
+  assert.ok(fixture.calls.some(args => args.join(' ') === 'exec-out screenrecord --time-limit 1 --output-format h264 -'));
+});
+
 test('ADB visual Phone Provider reuses the lease and exposes coordinate actions for custom-rendered screens', async () => {
   const fixture = adbFixture();
   const visual = await createAdbVisualPhoneProvider({ deviceId: 'phone-1', runAdb: fixture.runAdb, lease });

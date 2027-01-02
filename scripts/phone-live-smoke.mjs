@@ -13,7 +13,12 @@ const adbPath = process.env.KOKO_ADB_PATH?.trim() || 'adb';
 const readiness = await createAdbDeviceReadiness({ adbPath, hardwareProbe: createMacUsbHardwareProbe() }).requireReady(deviceId);
 const appId = process.env.KOKO_PHONE_APP?.trim();
 const deviceKind = resolvePhoneDeviceKind(process.env.KOKO_PHONE_DEVICE_KIND);
-const provider = createAdbPhoneProvider({ deviceId, adbPath });
+const provider = createAdbPhoneProvider({
+  deviceId,
+  adbPath,
+  screenrecordFallback: process.env.KOKO_PHONE_SCREENRECORD === '1',
+  ffmpegPath: process.env.KOKO_FFMPEG_PATH,
+});
 const checkLocation = process.env.KOKO_PHONE_CHECK_LOCATION === 'true';
 const grantLocation = process.env.KOKO_PHONE_GRANT_LOCATION === 'true';
 if (checkLocation && !appId) throw new Error('KOKO_PHONE_APP is required when KOKO_PHONE_CHECK_LOCATION=true.');

@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { execFile } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import { promisify } from 'node:util';
 
 const exec = promisify(execFile);
@@ -8,6 +8,7 @@ const UI_DUMP_PATH = '/sdcard/koko-station-window.xml';
 const SCREENSHOT_PATH = '/sdcard/koko-station-screen.png';
 const UI_DUMP_ATTEMPTS = 2;
 const UI_DUMP_RETRY_DELAY_MS = 200;
+const SCREENRECORD_TIME_LIMIT_SECONDS = 1;
 
 function outputText(value) {
   return Buffer.isBuffer(value) ? value.toString('utf8') : String(value ?? '');
@@ -29,6 +30,26 @@ function deviceUnavailableError(error, phase = 'command') {
   wrapped.code = 'ADB_DEVICE_UNAVAILABLE';
   wrapped.phase = phase;
   return wrapped;
+}
+
+function decodeH264Frame(input, ffmpegPath = 'ffmpeg') {
+  return new Promise((resolve, reject) => {
+    const child = spawn(ffmpegPath, [
+      '-hide_banner', '-loglevel', 'error', '-f', 'h264', '-i', 'pipe:0',
+      '-frames:v', '1', '-f', 'image2pipe', '-vcodec', 'png', 'pipe:1',
+    ], { stdio: ['pipe', 'pipe', 'pipe'] });
+    const stdout = [];
+    const stderr = [];
+    child.stdout.on('data', chunk => stdout.push(chunk));
+    child.stderr.on('data', chunk => stderr.push(chunk));
+    child.once('error', reject);
+    child.once('close', code => {
+      if (code === 0) return resolve(Buffer.concat(stdout));
+      reject(new Error(`ffmpeg could not decode the screenrecord frame${stderr.length ? `: ${Buffer.concat(stderr).toString('utf8').trim()}` : ''}`));
+    });
+    child.stdin.on('error', reject);
+    child.stdin.end(input);
+  });
 }
 
 function parseBounds(value) {
@@ -120,6 +141,8 @@ export function createAdbPhoneProvider(options = {}) {
     throw new Error('ADB Phone Provider requires a deviceId and a valid timeoutMs.');
   if (options.inputText !== undefined && typeof options.inputText !== 'function')
     throw new Error('ADB Phone Provider inputText must be a function when provided.');
+  if (options.decodeScreenrecordFrame !== undefined && typeof options.decodeScreenrecordFrame !== 'function')
+    throw new Error('ADB Phone Provider decodeScreenrecordFrame must be a function when provided.');
 
   const runAdb = options.runAdb || ((args, { binary = false } = {}) => exec(adbPath, ['-s', deviceId, ...args], {
     encoding: binary ? 'buffer' : 'utf8',
@@ -129,6 +152,8 @@ export function createAdbPhoneProvider(options = {}) {
   }));
   let current;
   let screenSize;
+  const screenrecordFallback = options.screenrecordFallback === true;
+  const ffmpegPath = options.ffmpegPath?.trim() || 'ffmpeg';
 
   async function command(args, context, options = {}) {
     assertLease(context, deviceId);
@@ -167,6 +192,19 @@ export function createAdbPhoneProvider(options = {}) {
       if (isDeviceUnavailableError(error) || error?.code === 1) return false;
       return undefined;
     }
+  }
+
+  async function readScreenrecordFrame(context) {
+    const result = await binaryCommand([
+      'exec-out', 'screenrecord', '--time-limit', String(SCREENRECORD_TIME_LIMIT_SECONDS),
+      '--output-format', 'h264', '-',
+    ], context, value => Buffer.from(value).length > 0);
+    const h264 = Buffer.isBuffer(result.stdout) ? result.stdout : Buffer.from(result.stdout);
+    const png = options.decodeScreenrecordFrame
+      ? await options.decodeScreenrecordFrame(h264)
+      : await decodeH264Frame(h264, ffmpegPath);
+    if (!isCompletePng(png)) throw new Error('Screenrecord fallback produced an invalid PNG screenshot.');
+    return { mimeType: 'image/png', dataBase64: png.toString('base64') };
   }
 
   async function dumpHierarchy(context) {
@@ -342,6 +380,15 @@ export function createAdbPhoneProvider(options = {}) {
         try {
           return await readScreenshot(['shell', '-T', 'screencap', '-p']);
         } catch (directError) {
+          if (screenrecordFallback) {
+            try {
+              return await readScreenrecordFrame(context);
+            } catch (screenrecordError) {
+              screenrecordError.cause = directError;
+              directError.screenrecordError = screenrecordError;
+              throw screenrecordError;
+            }
+          }
           directError.cause = fileReadError;
           if (fileError) directError.deviceFileError = fileError;
           throw directError;

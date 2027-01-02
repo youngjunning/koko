@@ -5,6 +5,7 @@ import { promisify } from 'node:util';
 const exec = promisify(execFile);
 const DEFAULT_TIMEOUT_MS = 10_000;
 const UI_DUMP_PATH = '/sdcard/koko-station-window.xml';
+const SCREENSHOT_PATH = '/sdcard/koko-station-screen.png';
 const UI_DUMP_ATTEMPTS = 2;
 const UI_DUMP_RETRY_DELAY_MS = 200;
 
@@ -277,15 +278,30 @@ export function createAdbPhoneProvider(options = {}) {
       // Some Redmi K70 USB sessions return a truncated PNG from
       // `exec-out screencap -p`. `shell -T` disables the pseudo-terminal while
       // keeping the direct binary stream and returns a complete frame.
-      const result = await binaryCommand(['shell', '-T', 'screencap', '-p'], context, value => {
+      const isPng = value => {
         const bytes = Buffer.isBuffer(value) ? value : Buffer.from(value);
         return isCompletePng(bytes);
-      });
-      const bytes = Buffer.isBuffer(result.stdout) ? result.stdout : Buffer.from(result.stdout);
-      const dataBase64 = bytes.toString('base64');
-      if (!isCompletePng(bytes))
-        throw new Error('ADB returned an invalid PNG screenshot.');
-      return { mimeType: 'image/png', dataBase64 };
+      };
+      const readScreenshot = async (args) => {
+        const result = await binaryCommand(args, context, isPng);
+        const bytes = Buffer.isBuffer(result.stdout) ? result.stdout : Buffer.from(result.stdout);
+        if (!isCompletePng(bytes)) throw new Error('ADB returned an invalid PNG screenshot.');
+        return { mimeType: 'image/png', dataBase64: bytes.toString('base64') };
+      };
+      try {
+        return await readScreenshot(['shell', '-T', 'screencap', '-p']);
+      } catch (directError) {
+        // If the direct stream is truncated, let the device finish writing the
+        // frame before pulling the same bytes through a separate exec-out read.
+        // A second bounded path is safer than passing a partial frame onward.
+        try {
+          await command(['shell', 'screencap', '-p', SCREENSHOT_PATH], context);
+          return await readScreenshot(['exec-out', 'cat', SCREENSHOT_PATH]);
+        } catch (fallbackError) {
+          fallbackError.cause = directError;
+          throw fallbackError;
+        }
+      }
     },
     getScreenSize,
     tapAt,

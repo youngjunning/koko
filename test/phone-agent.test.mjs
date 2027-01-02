@@ -176,6 +176,27 @@ test('ADB Phone Provider uses the no-PTY stream when device-side screenshot read
   assert.ok(fixture.calls.some(args => args.join(' ') === 'shell -T screencap -p'));
 });
 
+test('ADB Phone Provider reports the transport reset instead of issuing another screenshot after the device disappears', async () => {
+  const fixture = adbFixture();
+  const baseRunAdb = fixture.runAdb;
+  fixture.runAdb = async (args, options = {}) => {
+    if (args[0] === 'exec-out' && args[1] === 'cat' && args[2] === '/sdcard/koko-station-screen.png')
+      return { stdout: png.subarray(0, -8) };
+    if (args[0] === 'get-state') {
+      const error = new Error("adb: device 'phone-1' not found");
+      error.code = 1;
+      throw error;
+    }
+    return baseRunAdb(args, options);
+  };
+  const provider = createAdbPhoneProvider({ deviceId: 'phone-1', runAdb: fixture.runAdb });
+  await assert.rejects(
+    provider.screenshot({}, { lease }),
+    error => error.code === 'ADB_DEVICE_UNAVAILABLE' && /transport likely reset/.test(error.message),
+  );
+  assert.ok(!fixture.calls.some(args => args.join(' ') === 'shell -T screencap -p'));
+});
+
 test('ADB visual Phone Provider reuses the lease and exposes coordinate actions for custom-rendered screens', async () => {
   const fixture = adbFixture();
   const visual = await createAdbVisualPhoneProvider({ deviceId: 'phone-1', runAdb: fixture.runAdb, lease });

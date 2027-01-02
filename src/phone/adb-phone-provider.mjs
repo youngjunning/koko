@@ -13,6 +13,24 @@ function outputText(value) {
   return Buffer.isBuffer(value) ? value.toString('utf8') : String(value ?? '');
 }
 
+function errorText(error) {
+  return [error?.message, error?.stderr, error?.stdout]
+    .filter(value => value !== undefined && value !== null)
+    .map(value => outputText(value))
+    .join('\n');
+}
+
+function isDeviceUnavailableError(error) {
+  return /device\s+(?:'.*?'\s+)?(?:not found|offline)|no devices?\/emulators found|closed|disconnected|transport.*(?:closed|reset)|cannot connect to daemon/i.test(errorText(error));
+}
+
+function deviceUnavailableError(error, phase = 'command') {
+  const wrapped = new Error(`ADB device became unavailable during ${phase}; the USB/ADB transport likely reset while the device was sending data.`, { cause: error });
+  wrapped.code = 'ADB_DEVICE_UNAVAILABLE';
+  wrapped.phase = phase;
+  return wrapped;
+}
+
 function parseBounds(value) {
   const match = /^\[(\d+),(\d+)\]\[(\d+),(\d+)\]$/.exec(value ?? '');
   if (!match) return undefined;
@@ -131,7 +149,23 @@ export function createAdbPhoneProvider(options = {}) {
       // safe to accept. Other command failures still propagate unchanged.
       const stdout = error?.stdout;
       if (stdout !== undefined && isComplete(stdout)) return { stdout };
+      if (isDeviceUnavailableError(error)) throw deviceUnavailableError(error, 'binary transfer');
       throw error;
+    }
+  }
+
+  async function probeDeviceState(context) {
+    assertLease(context, deviceId);
+    try {
+      const result = await runAdb(['get-state']);
+      const state = outputText(result.stdout).trim().toLowerCase();
+      if (state === 'device') return true;
+      if (state === 'offline' || state === 'unauthorized') return false;
+      if (!state) return undefined;
+      return false;
+    } catch (error) {
+      if (isDeviceUnavailableError(error) || error?.code === 1) return false;
+      return undefined;
     }
   }
 
@@ -297,6 +331,12 @@ export function createAdbPhoneProvider(options = {}) {
       try {
         return await readScreenshot(['exec-out', 'cat', SCREENSHOT_PATH]);
       } catch (fileReadError) {
+        // Do not issue another binary screenshot command after the transport
+        // has already disappeared. This makes the actual failure observable
+        // instead of replacing it with a second "device not found" error.
+        if (isDeviceUnavailableError(fileReadError)) throw deviceUnavailableError(fileReadError, 'screenshot file readback');
+        if (await probeDeviceState(context) === false)
+          throw deviceUnavailableError(fileReadError, 'screenshot file readback');
         // If the device-side file path is unavailable, use the no-PTY stream
         // as a second bounded path. Both paths still require a complete PNG.
         try {

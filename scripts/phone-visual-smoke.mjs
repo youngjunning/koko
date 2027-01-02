@@ -4,6 +4,7 @@ import { createVisualPhoneRuntime } from '@joyally/agent-phone';
 import { createAdbPhoneProvider } from '../src/phone/adb-phone-provider.mjs';
 import { createAdbVisualPhoneProvider } from '../src/phone/adb-visual-phone-provider.mjs';
 import { createAdbLocationPermissionHost } from '../src/phone/adb-location-permission.mjs';
+import { createAdbDeviceReadiness } from '../src/phone/adb-device-readiness.mjs';
 import { packageNameFromHierarchy, phoneEvidenceSource, resolvePhoneDeviceKind } from '../src/phone/evidence.mjs';
 
 const deviceId = process.env.KOKO_PHONE_DEVICE?.trim();
@@ -11,6 +12,7 @@ const appId = process.env.KOKO_PHONE_APP?.trim();
 if (!deviceId || !appId) throw new Error('Set KOKO_PHONE_DEVICE and KOKO_PHONE_APP for a visual phone smoke.');
 
 const adbPath = process.env.KOKO_ADB_PATH?.trim() || 'adb';
+const readiness = await createAdbDeviceReadiness({ adbPath }).requireReady(deviceId);
 const deviceKind = resolvePhoneDeviceKind(process.env.KOKO_PHONE_DEVICE_KIND);
 const initialWaitMs = Number(process.env.KOKO_PHONE_INITIAL_WAIT_MS?.trim() || 2000);
 if (!Number.isInteger(initialWaitMs) || initialWaitMs < 0 || initialWaitMs > 3000)
@@ -77,6 +79,7 @@ console.log(JSON.stringify({
   },
   provider: visualProvider.id,
   deviceId,
+  readiness,
   appId,
   ...(locationPermission ? { locationPermission } : {}),
   packageName,

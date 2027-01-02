@@ -1,5 +1,6 @@
 import { createAdbPhoneProvider } from '../src/phone/adb-phone-provider.mjs';
 import { createAdbLocationPermissionHost } from '../src/phone/adb-location-permission.mjs';
+import { createAdbDeviceReadiness } from '../src/phone/adb-device-readiness.mjs';
 import { packageNameFromHierarchy, phoneEvidenceSource, resolvePhoneDeviceKind } from '../src/phone/evidence.mjs';
 
 const deviceId = process.env.KOKO_PHONE_DEVICE?.trim();
@@ -8,6 +9,7 @@ if (!deviceId) {
 }
 
 const adbPath = process.env.KOKO_ADB_PATH?.trim() || 'adb';
+const readiness = await createAdbDeviceReadiness({ adbPath }).requireReady(deviceId);
 const appId = process.env.KOKO_PHONE_APP?.trim();
 const deviceKind = resolvePhoneDeviceKind(process.env.KOKO_PHONE_DEVICE_KIND);
 const provider = createAdbPhoneProvider({ deviceId, adbPath });
@@ -38,6 +40,7 @@ console.log(JSON.stringify({
   },
   provider: provider.id,
   deviceId,
+  readiness,
   ...(appId ? { appId } : {}),
   ...(locationPermission ? { locationPermission } : {}),
   packageName,

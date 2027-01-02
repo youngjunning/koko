@@ -91,6 +91,8 @@ flowchart TB
 
 `src/phone/adb-phone-provider.mjs` 是轻量 ADB 适配器。它负责打开 App、读取带 `@e1` 引用的 UI 层级、点击、普通文本输入、滑动、系统返回和 PNG 截图。`src/phone/adb-visual-phone-provider.mjs` 复用同一租约接入 Phone Agent 的视觉运行时，为 Flutter 等自绘界面提供坐标点击、输入、滑动和截图。每个动作都核对 `PhoneDeviceLease.deviceId`，层级动作只接受最近一次快照的引用，动作后会使旧引用失效。它不会解析酒店业务、推断价格或绕过系统权限。
 
+`src/phone/adb-device-readiness.mjs` 在 smoke 开始前只读回 `adb devices -l`。请求的序列号缺失时返回稳定的 `device-unavailable`，设备处于 `unauthorized` 或其他非 `device` 状态时返回 `device-not-ready`。Harness 不会静默改用另一台设备、模拟器或夹具。
+
 部分 App 冷启动或页面切换时，Android `uiautomator dump` 可能瞬时终止。PhoneHarness 对这一次设备读屏失败做一次 200ms 有界重试，第二次仍失败就把原错误交给上层，不把旧层级或夹具结果伪装成新观察。
 
 `src/phone-agent.mjs` 只把租约、Provider 和模型回调交给 `@joyally/agent-phone`。这样 Koko Station 保留设备执行边界，Phone Agent 保留模型工具循环和证据约束。当前 Worker 心跳仍是观察入口，真实任务会话需要由上层工位服务显式创建。
